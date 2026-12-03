@@ -19,7 +19,7 @@ export async function readSource(file: File): Promise<Source> {
     return {path,text:text.split(/\r?\n/),export:async terms=>encoder.encode(masker(terms)(text))};
   }
   if(!/\.pdf$/i.test(file.name)) throw new Error('Format non accepté');
-  const {PDFDocument}=await import('mupdf');
+  const {PDFDocument,PDFPage,Device,Matrix}=await import('mupdf');
   const pdf=PDFDocument.openDocument(new Uint8Array(await file.arrayBuffer()),'application/pdf') as import('mupdf').PDFDocument;
   const pages:string[]=[];
   try {
@@ -38,6 +38,14 @@ export async function readSource(file: File): Promise<Source> {
       for(let i=0;i<output.countPages();i++){
         const page=output.loadPage(i);
         try{
+          // Remove every raster image on the full page, without deleting the text or vector art.
+          const annotation=page.createAnnotation('Redact');
+          annotation.setRect(page.getBounds());
+          page.applyRedactions(false,PDFPage.REDACT_IMAGE_REMOVE,PDFPage.REDACT_LINE_ART_NONE,PDFPage.REDACT_TEXT_NONE);
+          let images=0;
+          const device=new Device({fillImage(){images++;},fillImageMask(){images++;},clipImageMask(){images++;}});
+          try{page.run(device,Matrix.identity);device.close();}finally{device.destroy();}
+          if(images)throw new Error('Image résiduelle dans le PDF : export bloqué');
           const st=page.toStructuredText('preserve-whitespace');
           try{const text=st.asText();if(mask(text)!==text)throw new Error('Donnée résiduelle dans le PDF');}
           finally{st.destroy();}
