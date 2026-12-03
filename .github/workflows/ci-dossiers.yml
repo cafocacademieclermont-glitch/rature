@@ -10,7 +10,7 @@ permissions:
 jobs:
   validation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -50,4 +50,38 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           curl -fsS http://127.0.0.1:4173/ >/dev/null
           node tests/ner-browser.mjs
-
+      - name: Compiler la démonstration GitHub Pages
+        run: |
+          bunx --bun vite build --config vite.demo.config.ts
+          mv build/demo/demo/index.html build/demo/index.html
+          touch build/demo/.nojekyll
+          test -s build/demo/index.html
+      - name: Tester la démonstration sans isolation cross-origin
+        run: |
+          bunx --bun vite preview --config vite.demo.config.ts --host 127.0.0.1 --port 4174 --strictPort > /tmp/rature-demo.log 2>&1 &
+          trap 'kill $! || true; cat /tmp/rature-demo.log' EXIT
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4174/rature/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4174/rature/ >/dev/null
+          RATURE_DEMO=1 node tests/ner-browser.mjs
+      - name: Préparer la démonstration validée
+        if: github.event_name == 'push' && github.ref == 'refs/heads/rature-dossiers'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/demo
+  publication-demo:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/rature-dossiers' && vars.RATURE_PAGES_ENABLED == 'true'
+    needs: validation
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: rature-pages
+      cancel-in-progress: false
+    steps:
+      - name: Publier la démonstration validée
+        id: deployment
+        uses: actions/deploy-pages@v4
