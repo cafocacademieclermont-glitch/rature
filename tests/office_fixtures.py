@@ -18,6 +18,7 @@ if sys.argv[1] == "generate":
     p.add_run("Dupont")
     d.add_paragraph("jean@example.test")
     d.add_heading("Rapport annuel", level=1)
+    d.add_paragraph("linkedin.com/in/profil-fictif")
     d.sections[0].header.paragraphs[0].text = "Jean Dupont"
     d.core_properties.author = "Jean Dupont"
     d.add_picture(str(image))
@@ -30,6 +31,9 @@ if sys.argv[1] == "generate":
     w.active["E1"] = True
     w.active["F1"] = '="Jean Dupont"'
     w.active["G1"] = "00123"
+    w.active["H1"] = "https://instagram.com/profil-fictif"
+    w.active["I1"] = "Profil externe"
+    w.active["I1"].hyperlink = "https://facebook.com/profil-fictif"
     hidden = w.create_sheet("Jean Dupont")
     hidden.sheet_state = "hidden"
     hidden["A1"] = "Jean Dupont"
@@ -40,6 +44,8 @@ if sys.argv[1] == "generate":
     for i in range(2):
         page = pdf.new_page()
         page.insert_text((50, 50), 'Jean Dupont - Texte public a conserver')
+        page.insert_text((50, 70), 'https://linkedin.com/in/profil-fictif')
+        page.insert_link({'kind': fitz.LINK_URI, 'from': fitz.Rect(50, 40, 100, 55), 'uri': 'https://instagram.com/profil-fictif'})
         page.insert_image(fitz.Rect(50, 90, 130, 150), filename=str(image))
         page.insert_image(fitz.Rect(200, 200, 205, 205), filename=str(image))
     pdf.save(root / 'input.pdf')
@@ -65,6 +71,9 @@ else:
         for page in pdf:
             assert not page.get_images(full=True), 'Image PDF residuelle dans les ressources'
             assert not page.get_image_info(), 'Image PDF encore affichee'
+            assert not page.get_links(), 'Lien PDF residuel'
+            assert 'linkedin.com' not in page.get_text()
+            assert 'profil-fictif' not in page.get_text()
             assert 'Jean Dupont' not in page.get_text()
             assert 'Texte public a conserver' in page.get_text()
     assert len(d.inline_shapes) == 0
@@ -77,6 +86,7 @@ else:
             for name in z.namelist():
                 assert '/media/' not in name and '/drawings/' not in name, name
                 data = z.read(name)
+                assert b"profil-fictif" not in data, name
                 assert b"Jean Dupont" not in data, name
                 assert b"jean@example.test" not in data, name
     print("DOCX et XLSX relus avec des bibliothèques indépendantes ; secrets de test absents des archives.")
