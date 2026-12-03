@@ -12,7 +12,6 @@ import Providers from '@/providers/index.tsx';
 // Runs before paint so prerendered pages don't flash light for dark-mode users.
 const THEME_SCRIPT = `try{var t=localStorage.getItem('rature-theme');if(t!=='dark'&&t!=='light')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';if(t==='dark')document.documentElement.classList.add('dark')}catch(e){}`;
 
-const UMAMI_BEFORE_SEND = `window.umamiBeforeSend=function(type,payload){var n=navigator,b=n.userAgentData&&n.userAgentData.brands;if(n.webdriver===true||(b&&b.some(function(x){return /Headless/i.test(x.brand);})))return null;return payload;};`;
 
 export const meta = () => appMeta;
 
@@ -40,15 +39,6 @@ export function Layout({ children }: { children: ReactNode }) {
         <Meta />
         <Links />
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
-        <script dangerouslySetInnerHTML={{ __html: UMAMI_BEFORE_SEND }} />
-        <script
-          defer
-          src="https://umami.julienkilo.dev/script.js"
-          data-website-id="39520de9-59ed-482b-80ad-bc208c863614"
-          data-before-send="umamiBeforeSend"
-          data-domains="rature.fr"
-          crossOrigin="anonymous"
-        />
       </head>
       <body>
         <div id="root">{children}</div>
