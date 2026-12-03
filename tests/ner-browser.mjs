@@ -11,14 +11,17 @@ try {
   page.on('console',message=>{if(message.type()==='error'||message.type()==='warning')console.error('Console:',message.text());});
   page.on('requestfailed',request=>console.error('Requête échouée:',new URL(request.url()).origin,request.failure()?.errorText));
   page.on('response',response=>{if(response.status()>=400)console.error('HTTP',response.status(),new URL(response.url()).origin);});
-  await page.goto('http://127.0.0.1:5173/');
+  await page.goto('http://127.0.0.1:4173/');
+  assert.equal(await page.evaluate(()=>crossOriginIsolated),true,'Isolation requise pour le moteur WASM');
   const section=page.locator('section').filter({has:page.getByRole('heading',{name:'Dossier multi-format — expérimental',exact:true})});
   await section.locator('input[type=file]').first().setInputFiles([
     {name:'input.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:await readFile('tests/generated/input.docx')},
     {name:'input.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await readFile('tests/generated/input.xlsx')},
     {name:'contact.csv',mimeType:'text/csv',buffer:Buffer.from('Nom,Contact\nJean Dupont,jean@example.test\nMarie Martin,marie@example.test')},
   ]);
-  await section.getByRole('button',{name:'Analyser les 3 fichiers'}).click();
+  const analyse=section.getByRole('button',{name:'Analyser les 3 fichiers'});
+  await analyse.click();
+  await section.getByRole('status').waitFor({timeout:15000});
   try { await Promise.race([
     section.getByRole('heading',{name:'Informations à masquer dans tout le dossier'}).waitFor(),
     section.getByRole('alert').waitFor().then(async()=>{throw new Error(await section.getByRole('alert').innerText());}),
