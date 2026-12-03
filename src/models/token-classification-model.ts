@@ -74,7 +74,7 @@ export class TokenClassificationModel {
       }
 
       if (env.backends.onnx.wasm) {
-        env.backends.onnx.wasm.numThreads = 4;
+        env.backends.onnx.wasm.numThreads = globalThis.crossOriginIsolated ? 4 : 1;
       }
 
       this.classifier = await pipeline<'token-classification'>('token-classification', this.model, {
