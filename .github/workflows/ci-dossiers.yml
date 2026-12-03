@@ -41,6 +41,13 @@ jobs:
           trap 'kill $! || true' EXIT
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node tests/office-browser.mjs
-          node tests/ner-browser.mjs
       - name: Relire et vérifier les exports Office
         run: /tmp/rature-office/bin/python tests/office_fixtures.py verify
+      - name: Tester CamemBERT sur le build de production
+        run: |
+          bun run preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/rature-preview.log 2>&1 &
+          trap 'kill $! || true; cat /tmp/rature-preview.log' EXIT
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4173/ >/dev/null
+          node tests/ner-browser.mjs
+
