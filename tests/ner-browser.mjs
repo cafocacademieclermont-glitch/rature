@@ -1,8 +1,11 @@
+import { env } from 'node:process';
 import { Buffer } from 'node:buffer';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { readFile, mkdir } from 'node:fs/promises';
 
+const demo=env.RATURE_DEMO==='1';
+const origin=demo?'http://127.0.0.1:4174':'http://127.0.0.1:4173';
 const browser=await chromium.launch({headless:true});
 try {
   const page=await browser.newPage({locale:'fr-FR',serviceWorkers:'block'});
@@ -13,7 +16,7 @@ try {
   await page.context().route('**/*',async route=>{
     const req=route.request();
     const url=new URL(req.url());
-    if(url.origin==='http://127.0.0.1:4173'||!['http:','https:'].includes(url.protocol))return route.continue();
+    if(url.origin===origin||!['http:','https:'].includes(url.protocol))return route.continue();
     if(analysing){
       external.push(url.origin);
       const payload=decodeURIComponent(req.url())+' '+(req.postData()??'')+' '+JSON.stringify(req.headers());
@@ -30,8 +33,8 @@ try {
   page.on('console',message=>{if(message.type()==='error'||message.type()==='warning')console.error('Console:',message.text());});
   page.on('requestfailed',request=>console.error('Requête échouée:',new URL(request.url()).origin,request.failure()?.errorText));
   page.on('response',response=>{if(response.status()>=400)console.error('HTTP',response.status(),new URL(response.url()).origin);});
-  await page.goto('http://127.0.0.1:4173/');
-  assert.equal(await page.evaluate(()=>crossOriginIsolated),true,'Isolation requise pour le moteur WASM');
+  await page.goto(origin+(demo?'/rature/demo/':'/'));
+  assert.equal(await page.evaluate(()=>crossOriginIsolated),!demo,'Isolation requise pour le moteur WASM');
   const section=page.locator('section').filter({has:page.getByRole('heading',{name:'Dossier multi-format — expérimental',exact:true})});
   await section.locator('input[type=file]').first().setInputFiles([
     {name:'input.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:await readFile('tests/generated/input.docx')},
