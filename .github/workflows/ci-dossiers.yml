@@ -29,7 +29,7 @@ jobs:
       - name: Installer les outils de test Office
         run: |
           python -m venv /tmp/rature-office
-          /tmp/rature-office/bin/pip install python-docx==1.2.0 openpyxl==3.1.5
+          /tmp/rature-office/bin/pip install python-docx==1.2.0 openpyxl==3.1.5 Pillow==12.0.0 PyMuPDF==1.26.6
           npm install --prefix /tmp/rature-browser --no-audit --no-fund playwright@1.58.2
           ln -s /tmp/rature-browser/node_modules/playwright node_modules/playwright
           /tmp/rature-browser/node_modules/.bin/playwright install --with-deps chromium
