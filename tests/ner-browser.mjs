@@ -75,6 +75,26 @@ try {
   assert.equal(await archive.failure(),null);
   await mkdir('tests/generated/ner-output',{recursive:true});
   await archive.saveAs('tests/generated/ner-output/dossier.zip');
+  await section.getByRole('button',{name:'Vider la sélection'}).click();
+  await section.getByLabel('Ajouter des fichiers').setInputFiles({name:'Jean Dupont.csv',mimeType:'text/csv',buffer:Buffer.from('Nom,Contact\nJean Dupont,jean@example.test')});
+  await section.getByRole('button',{name:'Analyser les 1 fichiers',exact:true}).click();
+  await section.getByRole('heading',{name:'Informations à masquer dans tout le dossier'}).waitFor();
+  const direct=section.getByRole('button',{name:'Télécharger le fichier anonymisé (.csv)',exact:true});
+  assert.equal(await direct.isEnabled(),false,'Validation obligatoire avant téléchargement direct');
+  const manual=section.getByLabel('Ajouter une information oubliée');
+  for(const term of ['Jean Dupont','jean@example.test']){
+    await manual.fill(term);
+    await section.getByRole('button',{name:'Ajouter',exact:true}).click();
+  }
+  await section.getByLabel('J’ai vérifié les textes et les informations à masquer.').check();
+  const directEvent=page.waitForEvent('download');
+  await direct.click();
+  const directFile=await directEvent;
+  assert.equal(directFile.suggestedFilename(),'Document_anonymise.csv');
+  await directFile.saveAs('tests/generated/ner-output/Document_anonymise.csv');
+  const directText=await readFile('tests/generated/ner-output/Document_anonymise.csv','utf8');
+  assert.ok(directText.includes('[MASQUÉ]'));
+  assert.ok(!directText.includes('Jean Dupont')&&!directText.includes('jean@example.test'));
   console.log('Origines externes pendant analyse/export :', [...new Set(external)]);
   assert.deepEqual(violations,[],'Aucune transmission externe de données de test ni requête externe avec corps autorisée');
 } finally {await browser.close();}
