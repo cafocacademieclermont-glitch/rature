@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { readSource, exportDossier, type Source } from '@/lib/dossier/sources.ts';
 import WorkerUrl from '@/workers/nerWorker.ts?worker&url';
+import { categoryLabel, defaultMask, type Profile } from '@/lib/dossier/profiles.ts';
 import { joinPagesForNer } from '@/models/utils.ts';
 import type { GroupedEntity } from '@/types/index.ts';
 
@@ -8,6 +9,8 @@ export function MixedDossier() {
   const [files,setFiles]=useState<File[]>([]);
   const [sources,setSources]=useState<Source[]>([]);
   const [terms,setTerms]=useState<string[]>([]);
+  const [profile,setProfile]=useState<Profile>('reinforced');
+  const [categories,setCategories]=useState<Record<string,string[]>>({});
   const [excluded,setExcluded]=useState<string[]>([]);
   const [manual,setManual]=useState('');
   const [busy,setBusy]=useState(false);
@@ -18,7 +21,7 @@ export function MixedDossier() {
   const worker=useRef<Worker|null>(null);
   useEffect(()=>()=>{worker.current?.terminate();},[]);
   function resetAnalysis(){
-    setSources([]);setTerms([]);setExcluded([]);setManual('');setReview(false);setStatus('');setError('');
+    setSources([]);setTerms([]);setCategories({});setExcluded([]);setManual('');setReview(false);setStatus('');setError('');
   }
   function select(e:ChangeEvent<HTMLInputElement>,folder:boolean){
     if(busy)return;
@@ -31,7 +34,7 @@ export function MixedDossier() {
     e.target.value='';
   }
   async function analyse(){
-    setBusy(true);setError('');setSources([]);setTerms([]);setExcluded([]);setReview(false);
+    setBusy(true);setError('');setSources([]);setTerms([]);setCategories({});setExcluded([]);setReview(false);
     let w:Worker|null=null;
     try{
       const prepared:Source[]=[];
@@ -50,7 +53,7 @@ export function MixedDossier() {
           if(e.data.type==='download_progress')setStatus(`Chargement du modèle : ${e.data.percent}%`);
         };
       });
-      const found=new Set<string>();
+      const found=new Map<string,Set<string>>();
       for(const [i,s] of prepared.entries()){
         setStatus(`Analyse ${i+1}/${prepared.length}`);
         // Group text into bounded chunks to avoid huge per-cell page lists.
@@ -64,10 +67,11 @@ export function MixedDossier() {
             active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result')resolve(e.data.entities);if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
             active.postMessage({type:'process',jobId,text:joinPagesForNer([text])});
           });
-          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1)found.add(e.text.trim());
+          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const term=e.text.trim();const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
         }
       }
-      setSources(prepared);setTerms([...found].sort());setStatus('Analyse terminée : vérifiez les données avant export.');
+      const groups=Object.fromEntries([...found].map(([term,types])=>[term,[...types]]));
+      setCategories(groups);setSources(prepared);setTerms([...found.keys()].sort());setExcluded([...found].filter(([,types])=>!defaultMask(profile,[...types])).map(([term])=>term));setStatus('Analyse terminée : vérifiez les données avant export.');
     }catch{setError('Analyse impossible : document illisible, PDF scanné, format non pris en charge ou modèle indisponible. Aucun export partiel.');setStatus('');}
     finally{w?.terminate();worker.current=null;setBusy(false);}
   }
@@ -90,6 +94,12 @@ export function MixedDossier() {
     <h2 className="text-2xl font-semibold">Dossier multi-format — expérimental</h2>
     <p>PDF, Word DOCX, Excel XLSX et CSV UTF-8. Téléchargement direct pour un fichier unique, ou export ZIP avec sous-répertoires. Les fichiers Office sont reconstruits : titres et gras simples, nombres et booléens Excel et certaines formules arithmétiques sont conservés. Les mises en forme complexes, images, objets incorporés et autres formules ne sont pas conservés.</p>
     <p className="text-sm text-fg-muted">Les PDF scannés ne sont pas acceptés. Toutes les images matricielles (photos, signatures numérisées, logos, captures d’écran) sont supprimées à l’export. Les URL de réseaux sociaux reconnues et les liens cliquables PDF sont supprimés automatiquement. Les dessins vectoriels, le texte et les données indirectement identifiantes doivent être vérifiés séparément. Ne pas utiliser sur des données réelles avant validation.</p>
+    <fieldset className="border rounded p-3 space-y-2" disabled={busy}>
+      <legend className="font-semibold">Profil de traitement</legend>
+      <label className="block"><input type="radio" name="dossier-profile" checked={profile==='reinforced'} onChange={()=>{setProfile('reinforced');setExcluded([]);setReview(false);}}/> Anonymisation renforcée — toutes les détections présélectionnées</label>
+      <label className="block"><input type="radio" name="dossier-profile" checked={profile==='cv'} onChange={()=>{setProfile('cv');setExcluded(terms.filter(t=>!defaultMask('cv',categories[t]??['MANUAL'])));setReview(false);}}/> CV — conservation du parcours professionnel</label>
+      <p className="text-sm text-fg-muted">Le mode CV conserve par défaut les dates générales, employeurs, lieux et intitulés détectés. Vérifiez les dates de naissance et adresses mal classées. Un parcours détaillé peut permettre une réidentification.</p>
+    </fieldset>
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="border rounded p-3 flex flex-col gap-2"><strong>Sélectionner un ou plusieurs fichiers</strong><span className="text-sm">Ajoutez des fichiers en une ou plusieurs sélections.</span><input aria-label="Ajouter des fichiers" type="file" multiple accept=".pdf,.docx,.xlsx,.csv" disabled={busy} onChange={e=>select(e,false)}/></label>
       <label className="border rounded p-3 flex flex-col gap-2"><strong>Sélectionner un dossier</strong><span className="text-sm">Remplace la sélection par le dossier et ses sous-dossiers.</span><input aria-label="Importer un dossier" type="file" {...{webkitdirectory:''}} multiple disabled={busy} onChange={e=>select(e,true)}/></label>
@@ -103,9 +113,17 @@ export function MixedDossier() {
     {status&&<p role="status">{status}</p>}{error&&<p role="alert" className="text-red-600">{error}</p>}
     {sources.length>0&&<div className="flex flex-col gap-3">
       <h3 className="font-semibold">Informations à masquer dans tout le dossier</h3>
-      <div className="max-h-64 overflow-auto">{terms.map(t=><label key={t} className="block break-all"><input type="checkbox" disabled={busy} checked={!excluded.includes(t)} onChange={e=>{setReview(false);setExcluded(old=>e.target.checked?old.filter(x=>x!==t):[...old,t]);}}/> {t}</label>)}</div>
+      <div className="border rounded p-3 space-y-2">
+        <h4 className="font-semibold">Catégories à masquer</h4>
+        {[...new Set(terms.flatMap(t=>(categories[t]??['MANUAL']).map(categoryLabel)))].sort().map(label=>{
+          const members=terms.filter(t=>(categories[t]??['MANUAL']).map(categoryLabel).includes(label));
+          const count=members.filter(t=>!excluded.includes(t)).length;
+          return <div key={label} className="flex flex-wrap items-center gap-2"><span className="flex-1">{label} ({count}/{members.length})</span><button type="button" disabled={busy} onClick={()=>{setExcluded(old=>old.filter(t=>!members.includes(t)));setReview(false);}}>Masquer {label}</button><button type="button" disabled={busy} onClick={()=>{setExcluded(old=>[...new Set([...old,...members])]);setReview(false);}}>Conserver {label}</button></div>;
+        })}
+      </div>
+      <div className="max-h-64 overflow-auto">{terms.map(t=><label key={t} className="block break-all"><input type="checkbox" disabled={busy} checked={!excluded.includes(t)} onChange={e=>{setReview(false);setExcluded(old=>e.target.checked?old.filter(x=>x!==t):[...old,t]);}}/> {t} <span className="text-xs text-fg-muted">({(categories[t]??['MANUAL']).map(categoryLabel).join(', ')})</span></label>)}</div>
       <label>Ajouter une information oubliée <input className="border rounded p-2" value={manual} disabled={busy} onChange={e=>setManual(e.target.value)}/></label>
-      <button type="button" disabled={busy||manual.trim().length<2} onClick={()=>{setTerms(old=>[...new Set([...old,manual.trim()])].sort());setExcluded(old=>old.filter(x=>x!==manual.trim()));setManual('');setReview(false);}}>Ajouter</button>
+      <button type="button" disabled={busy||manual.trim().length<2} onClick={()=>{setTerms(old=>[...new Set([...old,manual.trim()])].sort());setCategories(old=>({...old,[manual.trim()]:[...new Set([...(old[manual.trim()]??[]),'MANUAL'])]}));setExcluded(old=>old.filter(x=>x!==manual.trim()));setManual('');setReview(false);}}>Ajouter</button>
       <details><summary>Consulter les textes extraits avant export</summary>{sources.map((s,i)=><details key={`${s.path}-${i}`}><summary>{s.path}</summary><pre className="whitespace-pre-wrap max-h-64 overflow-auto">{s.text.join('\n')}</pre></details>)}</details>
       <label><input type="checkbox" disabled={busy} checked={keep} onChange={e=>{setKeep(e.target.checked);setReview(false);}}/> Conserver les noms de répertoires d’origine sauf termes sélectionnés (vérifier les autres noms identifiants)</label>
       <label><input type="checkbox" disabled={busy} checked={review} onChange={e=>setReview(e.target.checked)}/> J’ai vérifié les textes et les informations à masquer.</label>
