@@ -2,6 +2,7 @@ import { Code2, CloudOff, Gift, MapPin } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 
+import { MixedDossier } from '@/components/home/MixedDossier.tsx';
 import { DossierImport } from '@/components/home/DossierImport.tsx';
 import { BeforeAfter } from '@/components/home/BeforeAfter.tsx';
 import { ClosingCta } from '@/components/home/ClosingCta.tsx';
@@ -125,6 +126,7 @@ export function HomePage() {
       </section>
 
       <div className="mx-auto w-full max-w-6xl px-6 pt-20 pb-24 flex flex-col gap-24">
+        <MixedDossier />
         <DossierImport />
         <HowItWorks />
         <BeforeAfter />
