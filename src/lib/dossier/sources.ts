@@ -33,6 +33,16 @@ export async function readSource(file: File): Promise<Source> {
     const entities:GroupedEntity[]=terms.map((text,i)=>({id:String(i),text,type:'MANUAL',score:1,page:1,start:0,end:text.length,included:true}));
     const output=await redactPDFDocument(file,entities);
     try {
+      // Fail closed if any selected term is still extractable after caviardage.
+      const mask=masker(terms);
+      for(let i=0;i<output.countPages();i++){
+        const page=output.loadPage(i);
+        try{
+          const st=page.toStructuredText('preserve-whitespace');
+          try{const text=st.asText();if(mask(text)!==text)throw new Error('Donnée résiduelle dans le PDF');}
+          finally{st.destroy();}
+        }finally{page.destroy();}
+      }
       // Rebuild using page grafts to avoid carrying document-level metadata or attachments.
       const clean=new PDFDocument();
       try{
@@ -51,7 +61,7 @@ export async function exportDossier(sources:Source[],terms:string[],keepFolderNa
     const dirs=segments.map((seg,n)=>{
       const key=segments.slice(0,n+1).join('/');
       if(!folders.has(key))folders.set(key,`Répertoire_${String(folders.size+1).padStart(3,'0')}`);
-      return keepFolderNames?seg:folders.get(key)!;
+      return keepFolderNames && masker(terms)(seg)===seg ? seg : folders.get(key)!;
     });
     const extension=name.match(/\.[^.]+$/)?.[0].toLowerCase()??'';
     const target=[...dirs,`Document_${String(i+1).padStart(3,'0')}${extension}`].join('/');
