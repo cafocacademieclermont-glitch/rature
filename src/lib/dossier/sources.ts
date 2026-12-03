@@ -2,11 +2,17 @@ import { safePath, writeZip, type ZipEntry } from './zip.ts';
 import { readOffice } from './office.ts';
 import type { GroupedEntity } from '@/types/index.ts';
 const encoder = new TextEncoder();
+// Mandatory independent of NER, including scheme-less profile URLs and short links.
+export function socialUrls(text:string):string[]{
+  return [...new Set(text.match(/(?<![\w@.-])(?:https?:\/\/)?(?:[a-z0-9-]+\.)*(?:linkedin\.com|lnkd\.in|facebook\.com|fb\.com|fb\.me|instagram\.com|instagr\.am|twitter\.com|x\.com|t\.co|tiktok\.com|youtube\.com|youtu\.be|snapchat\.com|threads\.net|threads\.com|pinterest\.com|pin\.it|viadeo\.com|github\.com|reddit\.com|discord\.gg|discord\.com|t\.me|bsky\.app)(?![\w.-])(?:[/?#][^\s<>"',;]*)?/giu)??[])];
+}
+function mandatoryMask(text:string){for(const url of socialUrls(text))text=text.replaceAll(url,'[MASQUÉ]');return text;}
+
 export type Source = { path: string; text: string[]; export: (terms: string[]) => Promise<Uint8Array> };
 export function masker(terms: string[]) {
   const pattern = [...new Set(terms.map(s=>s.trim()).filter(s=>s.length>1))].sort((a,b)=>b.length-a.length).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+')).join('|');
   const regex=pattern?new RegExp(pattern,'giu'):null;
-  return (s:string)=>regex?s.replace(regex,'[MASQUÉ]'):s;
+  return (s:string)=>{const safe=mandatoryMask(s);return regex?safe.replace(regex,'[MASQUÉ]'):safe;};
 }
 export async function readSource(file: File): Promise<Source> {
   const path=safePath(file.webkitRelativePath||file.name);
@@ -30,7 +36,7 @@ export async function readSource(file: File): Promise<Source> {
   }finally{pdf.destroy();}
   return {path,text:pages,export:async terms=>{
     const {redactPDFDocument}=await import('@/lib/pdf/redactPDF.ts');
-    const entities:GroupedEntity[]=terms.map((text,i)=>({id:String(i),text,type:'MANUAL',score:1,page:1,start:0,end:text.length,included:true}));
+    const entities:GroupedEntity[]=[...new Set([...terms,...pages.flatMap(socialUrls)])].map((text,i)=>({id:String(i),text,type:'MANUAL',score:1,page:1,start:0,end:text.length,included:true}));
     const output=await redactPDFDocument(file,entities);
     try {
       // Fail closed if any selected term is still extractable after caviardage.
@@ -38,6 +44,8 @@ export async function readSource(file: File): Promise<Source> {
       for(let i=0;i<output.countPages();i++){
         const page=output.loadPage(i);
         try{
+          // Remove clickable annotations even when the visible label is harmless.
+          for(const link of page.getLinks())page.deleteLink(link);
           // Remove every raster image on the full page, without deleting the text or vector art.
           const annotation=page.createAnnotation('Redact');
           annotation.setRect(page.getBounds());
