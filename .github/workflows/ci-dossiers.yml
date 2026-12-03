@@ -85,3 +85,13 @@ jobs:
       - name: Publier la démonstration validée
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Vérifier le site public après publication
+        run: |
+          for i in $(seq 1 12); do
+            if curl -fsSL --max-time 15 'https://cafocacademieclermont-glitch.github.io/rature/?verification=${{ github.sha }}' | grep -q 'Rature — démonstration CAFoC'; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'La page publique ne correspond pas à la démonstration attendue.' >&2
+          exit 1
