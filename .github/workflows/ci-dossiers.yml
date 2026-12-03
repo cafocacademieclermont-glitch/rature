@@ -26,3 +26,20 @@ jobs:
           test -s build/client/__spa-fallback.html
           test -s build/client/404.html
           test -z "$(grep -l 'umami.julienkilo.dev/script.js' build/client/index.html || true)"
+      - name: Installer les outils de test Office
+        run: |
+          python -m venv /tmp/rature-office
+          /tmp/rature-office/bin/pip install python-docx==1.2.0 openpyxl==3.1.5
+          npm install --prefix /tmp/rature-browser --no-audit --no-fund playwright@1.58.2
+          ln -s /tmp/rature-browser/node_modules/playwright node_modules/playwright
+          /tmp/rature-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Générer les documents synthétiques
+        run: /tmp/rature-office/bin/python tests/office_fixtures.py generate
+      - name: Tester Office dans Chromium
+        run: |
+          bun run dev --host 127.0.0.1 > /tmp/rature-vite.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
+          node tests/office-browser.mjs
+      - name: Relire et vérifier les exports Office
+        run: /tmp/rature-office/bin/python tests/office_fixtures.py verify
