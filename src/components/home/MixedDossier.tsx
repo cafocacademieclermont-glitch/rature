@@ -26,7 +26,7 @@ export function MixedDossier() {
   }
   async function analyse(){
     setBusy(true);setError('');setSources([]);setTerms([]);setExcluded([]);setReview(false);
-    const w=new Worker(WorkerUrl,{type:'module'});worker.current=w;
+    let w:Worker|null=null;
     try{
       const prepared:Source[]=[];
       for(const [i,f] of files.entries()){
@@ -34,10 +34,11 @@ export function MixedDossier() {
         prepared.push(await readSource(f));
       }
       setStatus('Chargement du modèle français');
+      const active=new Worker(WorkerUrl,{type:'module'});w=active;worker.current=active;
       await new Promise<void>((resolve,reject)=>{
-        w.onerror=()=>reject(new Error('Erreur du moteur IA'));
-        w.onmessage=e=>{
-          if(e.data.type==='ready')w.postMessage({type:'init',model:'camembertNerPii',preferredBackend:'wasm'});
+        active.onerror=()=>reject(new Error('Erreur du moteur IA'));
+        active.onmessage=e=>{
+          if(e.data.type==='ready')active.postMessage({type:'init',model:'camembertNerPii',preferredBackend:'wasm'});
           if(e.data.type==='initialized')resolve();
           if(e.data.type==='error')reject(new Error('Modèle indisponible'));
           if(e.data.type==='download_progress')setStatus(`Chargement du modèle : ${e.data.percent}%`);
@@ -53,16 +54,16 @@ export function MixedDossier() {
         for(const text of chunks){
           const entities=await new Promise<GroupedEntity[]>((resolve,reject)=>{
             const jobId=crypto.randomUUID();
-            w.onerror=()=>reject(new Error('Erreur du moteur IA'));
-            w.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result')resolve(e.data.entities);if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
-            w.postMessage({type:'process',jobId,text:joinPagesForNer([text])});
+            active.onerror=()=>reject(new Error('Erreur du moteur IA'));
+            active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result')resolve(e.data.entities);if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
+            active.postMessage({type:'process',jobId,text:joinPagesForNer([text])});
           });
           for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1)found.add(e.text.trim());
         }
       }
       setSources(prepared);setTerms([...found].sort());setStatus('Analyse terminée : vérifiez les données avant export.');
     }catch{setError('Analyse impossible : document illisible, PDF scanné, format non pris en charge ou modèle indisponible. Aucun export partiel.');setStatus('');}
-    finally{w.terminate();worker.current=null;setBusy(false);}
+    finally{w?.terminate();worker.current=null;setBusy(false);}
   }
   async function download(){
     setBusy(true);setError('');setStatus('Création du ZIP local');
