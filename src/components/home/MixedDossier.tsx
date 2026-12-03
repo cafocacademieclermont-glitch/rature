@@ -1,0 +1,97 @@
+import { useState, useRef, useEffect, type ChangeEvent } from 'react';
+import { readSource, exportDossier, type Source } from '@/lib/dossier/sources.ts';
+import WorkerUrl from '@/workers/nerWorker.ts?worker&url';
+import { joinPagesForNer } from '@/models/utils.ts';
+import type { GroupedEntity } from '@/types/index.ts';
+
+export function MixedDossier() {
+  const [files,setFiles]=useState<File[]>([]);
+  const [sources,setSources]=useState<Source[]>([]);
+  const [terms,setTerms]=useState<string[]>([]);
+  const [excluded,setExcluded]=useState<string[]>([]);
+  const [manual,setManual]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [status,setStatus]=useState('');
+  const [error,setError]=useState('');
+  const [keep,setKeep]=useState(false);
+  const [review,setReview]=useState(false);
+  const worker=useRef<Worker|null>(null);
+  useEffect(()=>()=>{worker.current?.terminate();},[]);
+  function select(e:ChangeEvent<HTMLInputElement>){
+    const all=Array.from(e.target.files??[]);
+    const accepted=all.filter(f=>/\.(pdf|docx|xlsx|csv)$/i.test(f.name));
+    setFiles(accepted);setSources([]);setTerms([]);setExcluded([]);setReview(false);
+    setError(all.length!==accepted.length?'Des formats non pris en charge ont été exclus. Ils ne seront pas exportés.':'');
+    e.target.value='';
+  }
+  async function analyse(){
+    setBusy(true);setError('');setSources([]);setTerms([]);setExcluded([]);setReview(false);
+    const w=new Worker(WorkerUrl,{type:'module'});worker.current=w;
+    try{
+      const prepared:Source[]=[];
+      for(const [i,f] of files.entries()){
+        setStatus(`Lecture ${i+1}/${files.length}`);
+        prepared.push(await readSource(f));
+      }
+      setStatus('Chargement du modèle français');
+      await new Promise<void>((resolve,reject)=>{
+        w.onerror=()=>reject(new Error('Erreur du moteur IA'));
+        w.onmessage=e=>{
+          if(e.data.type==='ready')w.postMessage({type:'init',model:'camembertNerPii',preferredBackend:'wasm'});
+          if(e.data.type==='initialized')resolve();
+          if(e.data.type==='error')reject(new Error('Modèle indisponible'));
+          if(e.data.type==='download_progress')setStatus(`Chargement du modèle : ${e.data.percent}%`);
+        };
+      });
+      const found=new Set<string>();
+      for(const [i,s] of prepared.entries()){
+        setStatus(`Analyse ${i+1}/${prepared.length}`);
+        // Group text into bounded chunks to avoid huge per-cell page lists.
+        const chunks:string[]=[];let chunk='';
+        for(const t of s.text){if(chunk.length+t.length>6000 && chunk){chunks.push(chunk);chunk='';}chunk+=(chunk?'\n':'')+t;}
+        if(chunk)chunks.push(chunk);
+        for(const text of chunks){
+          const entities=await new Promise<GroupedEntity[]>((resolve,reject)=>{
+            const jobId=crypto.randomUUID();
+            w.onerror=()=>reject(new Error('Erreur du moteur IA'));
+            w.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result')resolve(e.data.entities);if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
+            w.postMessage({type:'process',jobId,text:joinPagesForNer([text])});
+          });
+          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1)found.add(e.text.trim());
+        }
+      }
+      setSources(prepared);setTerms([...found].sort());setStatus('Analyse terminée : vérifiez les données avant export.');
+    }catch{setError('Analyse impossible : document illisible, PDF scanné, format non pris en charge ou modèle indisponible. Aucun export partiel.');setStatus('');}
+    finally{w.terminate();worker.current=null;setBusy(false);}
+  }
+  async function download(){
+    setBusy(true);setError('');setStatus('Création du ZIP local');
+    try{
+      const zip=await exportDossier(sources,terms.filter(t=>!excluded.includes(t)),keep);
+      const url=URL.createObjectURL(new Blob([zip],{type:'application/zip'}));
+      const a=document.createElement('a');a.href=url;a.download='Dossier_anonymise.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      setStatus('ZIP créé. Contrôlez chaque fichier avant transmission.');
+    }catch{setError('Export interrompu. Aucun ZIP partiel n’a été fourni.');}
+    finally{setBusy(false);}
+  }
+  return <section className="rounded-xl border border-border-theme bg-card p-6 flex flex-col gap-4">
+    <h2 className="text-2xl font-semibold">Dossier multi-format — expérimental</h2>
+    <p>PDF, Word DOCX, Excel XLSX et CSV UTF-8. Export ZIP avec sous-répertoires. Les fichiers Office sont reconstruits : la mise en forme, les images, les formules et les objets incorporés ne sont pas conservés. Les valeurs Excel sont exportées comme texte.</p>
+    <p className="text-sm text-fg-muted">Les PDF scannés ne sont pas acceptés. Les images et données indirectement identifiantes doivent être vérifiées séparément. Ne pas utiliser sur des données réelles avant validation.</p>
+    <label>Fichiers <input type="file" multiple accept=".pdf,.docx,.xlsx,.csv" disabled={busy} onChange={select}/></label>
+    <label>Répertoire <input type="file" {...{webkitdirectory:''}} multiple disabled={busy} onChange={select}/></label>
+    <ul className="max-h-40 overflow-auto text-sm">{files.map((f,i)=><li key={i}>{f.webkitRelativePath||f.name}</li>)}</ul>
+    <button className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!files.length} onClick={()=>void analyse()}>Analyser les {files.length} fichiers</button>
+    {status&&<p role="status">{status}</p>}{error&&<p role="alert" className="text-red-600">{error}</p>}
+    {sources.length>0&&<div className="flex flex-col gap-3">
+      <h3 className="font-semibold">Informations à masquer dans tout le dossier</h3>
+      <div className="max-h-64 overflow-auto">{terms.map(t=><label key={t} className="block break-all"><input type="checkbox" disabled={busy} checked={!excluded.includes(t)} onChange={e=>{setReview(false);setExcluded(old=>e.target.checked?old.filter(x=>x!==t):[...old,t]);}}/> {t}</label>)}</div>
+      <label>Ajouter une information oubliée <input className="border rounded p-2" value={manual} disabled={busy} onChange={e=>setManual(e.target.value)}/></label>
+      <button disabled={busy||manual.trim().length<2} onClick={()=>{setTerms(old=>[...new Set([...old,manual.trim()])].sort());setExcluded(old=>old.filter(x=>x!==manual.trim()));setManual('');setReview(false);}}>Ajouter</button>
+      <details><summary>Consulter les textes extraits avant export</summary>{sources.map(s=><details key={s.path}><summary>{s.path}</summary><pre className="whitespace-pre-wrap max-h-64 overflow-auto">{s.text.join('\n')}</pre></details>)}</details>
+      <label><input type="checkbox" disabled={busy} checked={keep} onChange={e=>{setKeep(e.target.checked);setReview(false);}}/> Conserver les noms de répertoires d’origine (peuvent être identifiants)</label>
+      <label><input type="checkbox" disabled={busy} checked={review} onChange={e=>setReview(e.target.checked)}/> J’ai vérifié les textes et les informations à masquer.</label>
+      <button className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!review} onClick={()=>void download()}>Exporter le ZIP</button>
+    </div>}
+  </section>;
+}
