@@ -76,7 +76,7 @@ export function MixedDossier() {
   }
   return <section className="rounded-xl border border-border-theme bg-card p-6 flex flex-col gap-4">
     <h2 className="text-2xl font-semibold">Dossier multi-format — expérimental</h2>
-    <p>PDF, Word DOCX, Excel XLSX et CSV UTF-8. Export ZIP avec sous-répertoires. Les fichiers Office sont reconstruits : la mise en forme, les images, les formules et les objets incorporés ne sont pas conservés. Les valeurs Excel sont exportées comme texte.</p>
+    <p>PDF, Word DOCX, Excel XLSX et CSV UTF-8. Export ZIP avec sous-répertoires. Les fichiers Office sont reconstruits : titres et gras simples, nombres et booléens Excel et certaines formules arithmétiques sont conservés. Les mises en forme complexes, images, objets incorporés et autres formules ne sont pas conservés.</p>
     <p className="text-sm text-fg-muted">Les PDF scannés ne sont pas acceptés. Les images et données indirectement identifiantes doivent être vérifiées séparément. Ne pas utiliser sur des données réelles avant validation.</p>
     <label>Fichiers <input type="file" multiple accept=".pdf,.docx,.xlsx,.csv" disabled={busy} onChange={select}/></label>
     <label>Répertoire <input type="file" {...{webkitdirectory:''}} multiple disabled={busy} onChange={select}/></label>
@@ -89,7 +89,7 @@ export function MixedDossier() {
       <label>Ajouter une information oubliée <input className="border rounded p-2" value={manual} disabled={busy} onChange={e=>setManual(e.target.value)}/></label>
       <button disabled={busy||manual.trim().length<2} onClick={()=>{setTerms(old=>[...new Set([...old,manual.trim()])].sort());setExcluded(old=>old.filter(x=>x!==manual.trim()));setManual('');setReview(false);}}>Ajouter</button>
       <details><summary>Consulter les textes extraits avant export</summary>{sources.map(s=><details key={s.path}><summary>{s.path}</summary><pre className="whitespace-pre-wrap max-h-64 overflow-auto">{s.text.join('\n')}</pre></details>)}</details>
-      <label><input type="checkbox" disabled={busy} checked={keep} onChange={e=>{setKeep(e.target.checked);setReview(false);}}/> Conserver les noms de répertoires d’origine (peuvent être identifiants)</label>
+      <label><input type="checkbox" disabled={busy} checked={keep} onChange={e=>{setKeep(e.target.checked);setReview(false);}}/> Conserver les noms de répertoires d’origine sauf termes sélectionnés (vérifier les autres noms identifiants)</label>
       <label><input type="checkbox" disabled={busy} checked={review} onChange={e=>setReview(e.target.checked)}/> J’ai vérifié les textes et les informations à masquer.</label>
       <button className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!review} onClick={()=>void download()}>Exporter le ZIP</button>
     </div>}
