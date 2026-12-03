@@ -58,7 +58,10 @@ export async function readOffice(file:File):Promise<OfficeSource> {
       if(text===undefined) throw new Error('Chaîne Excel invalide');
       // Formula caches are values only; original formulas and links are never copied.
       if(nodes(c,S,'f').length && !text) text='[FORMULE NON CALCULÉE]';
-      return {address,text};
+      const formula=nodes(c,S,'f')[0]?.textContent??'';
+      // Only self-contained arithmetic without names, strings, links or cell references.
+      const safeFormula=/^[0-9+*/(). \-]+$/.test(formula) && formula.length<=200 ? formula : '';
+      return {address,text,kind,safeFormula};
     });
   });
   if(!sheets.length) throw new Error('Classeur vide');
@@ -69,7 +72,7 @@ export async function readOffice(file:File):Promise<OfficeSource> {
     files.push(entry('xl/workbook.xml',`<workbook xmlns="${S}" xmlns:r="${office}"><sheets>${sheets.map((_,i)=>`<sheet name="Feuille ${i+1}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`),entry('xl/_rels/workbook.xml.rels',`<Relationships xmlns="${rel}">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${office}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}</Relationships>`));
     sheets.forEach((cells,i)=>{
       const rows=new Map<string,string[]>();
-      for(const c of cells){const row=c.address.match(/\d+$/)![0];const group=rows.get(row)??[];group.push(`<c r="${c.address}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(mask(c.text))}</t></is></c>`);rows.set(row,group);}
+      for(const c of cells){const row=c.address.match(/\d+$/)![0];const group=rows.get(row)??[];const masked=mask(c.text); const numeric=(c.kind===null||c.kind==='n') && /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(masked); const safeFormula=c.safeFormula && mask(c.safeFormula)===c.safeFormula && masked===c.text; group.push(safeFormula?`<c r="${c.address}"><f>${escapeXml(c.safeFormula)}</f>${numeric?`<v>${masked}</v>`:''}</c>`:numeric?`<c r="${c.address}"><v>${masked}</v></c>`:c.kind==='b' && /^[01]$/.test(masked)?`<c r="${c.address}" t="b"><v>${masked}</v></c>`:`<c r="${c.address}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(masked)}</t></is></c>`);rows.set(row,group);}
       files.push(entry(`xl/worksheets/sheet${i+1}.xml`,`<worksheet xmlns="${S}"><sheetData>${Array.from(rows,([r,c])=>`<row r="${r}">${c.join('')}</row>`).join('')}</sheetData></worksheet>`));
     });
     return writeZip(files);
