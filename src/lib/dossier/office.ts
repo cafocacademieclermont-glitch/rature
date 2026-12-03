@@ -1,0 +1,77 @@
+import { readZip, writeZip, type ZipEntry } from './zip.ts';
+const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true });
+const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const S='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const escapeXml=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+function xml(data: Uint8Array) {
+  const text=dec.decode(data);
+  if(/<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error('XML non pris en charge');
+  const doc=new DOMParser().parseFromString(text,'application/xml');
+  if(doc.getElementsByTagName('parsererror').length) throw new Error('XML invalide');
+  return doc;
+}
+function find(entries:ZipEntry[],name:string) {
+  const entry=entries.find(e=>e.name===name);
+  if(!entry) throw new Error('Document Office incomplet');
+  return xml(entry.data);
+}
+function nodes(doc:Document|Element,ns:string,name:string) { return Array.from(doc.getElementsByTagNameNS(ns,name)); }
+function textOf(el:Element,ns:string) { return nodes(el,ns,'t').map(t=>t.textContent??'').join(''); }
+const types='http://schemas.openxmlformats.org/package/2006/content-types';
+const rel='http://schemas.openxmlformats.org/package/2006/relationships';
+const office='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const entry=(name:string,text:string):ZipEntry=>({name,data:enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+text)});
+function base(part:string,type:string) {
+  return [entry('[Content_Types].xml',`<Types xmlns="${types}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/${part}" ContentType="${type}"/></Types>`),entry('_rels/.rels',`<Relationships xmlns="${rel}"><Relationship Id="rId1" Type="${office}/officeDocument" Target="${part}"/></Relationships>`)];
+}
+export type OfficeSource = { text: string[]; export: (mask:(s:string)=>string)=>Uint8Array<ArrayBuffer> };
+export async function readOffice(file:File):Promise<OfficeSource> {
+  const entries=await readZip(new Uint8Array(await file.arrayBuffer()));
+  if(/\.docx$/i.test(file.name)) {
+    const paragraphs:string[]=[];
+    const parts=entries.filter(e=>/^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(e.name));
+    if(!parts.some(p=>p.name==='word/document.xml')) throw new Error('Word invalide');
+    for(const part of parts) {
+      const doc=xml(part.data);
+      for(const p of nodes(doc,W,'p')) paragraphs.push(textOf(p,W));
+    }
+    return {text:paragraphs,export:mask=>writeZip([...base('word/document.xml','application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'),entry('word/document.xml',`<w:document xmlns:w="${W}"><w:body>${paragraphs.map(p=>`<w:p><w:r><w:t xml:space="preserve">${escapeXml(mask(p))}</w:t></w:r></w:p>`).join('')}<w:sectPr/></w:body></w:document>`)])};
+  }
+  if(!/\.xlsx$/i.test(file.name)) throw new Error('Format non pris en charge');
+  const workbook=find(entries,'xl/workbook.xml');
+  const sharedEntry=entries.find(e=>e.name==='xl/sharedStrings.xml');
+  const shared=sharedEntry?nodes(xml(sharedEntry.data),S,'si').map(el=>textOf(el,S)):[];
+  const relationships=find(entries,'xl/_rels/workbook.xml.rels');
+  const targets=new Map(nodes(relationships,rel,'Relationship').map(e=>[e.getAttribute('Id'),e.getAttribute('Target')]));
+  const sheets=nodes(workbook,S,'sheet').map(sheet=>{
+    const target=targets.get(sheet.getAttributeNS(office,'id'));
+    if(!target) throw new Error('Feuille non résolue');
+    const path=target.startsWith('/')?target.slice(1):'xl/'+target;
+    if(!/^xl\/worksheets\/[^/]+\.xml$/.test(path)) throw new Error('Feuille non prise en charge');
+    const doc=find(entries,path);
+    return nodes(doc,S,'c').map(c=>{
+      const address=c.getAttribute('r')??'';
+      if(!/^[A-Z]{1,3}[1-9][0-9]{0,6}$/.test(address)) throw new Error('Cellule invalide');
+      const value=nodes(c,S,'v')[0]?.textContent??'';
+      const kind=c.getAttribute('t');
+      let text=kind==='s'?shared[Number(value)]:kind==='inlineStr'?textOf(c,S):value;
+      if(text===undefined) throw new Error('Chaîne Excel invalide');
+      // Formula caches are values only; original formulas and links are never copied.
+      if(nodes(c,S,'f').length && !text) text='[FORMULE NON CALCULÉE]';
+      return {address,text};
+    });
+  });
+  if(!sheets.length) throw new Error('Classeur vide');
+  return {text:sheets.flatMap(s=>s.map(c=>c.text)),export:mask=>{
+    const files=base('xl/workbook.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml');
+    const ct=dec.decode(files[0].data).replace('</Types>',sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>');
+    files[0]={name:files[0].name,data:enc.encode(ct)};
+    files.push(entry('xl/workbook.xml',`<workbook xmlns="${S}" xmlns:r="${office}"><sheets>${sheets.map((_,i)=>`<sheet name="Feuille ${i+1}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`),entry('xl/_rels/workbook.xml.rels',`<Relationships xmlns="${rel}">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="${office}/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}</Relationships>`));
+    sheets.forEach((cells,i)=>{
+      const rows=new Map<string,string[]>();
+      for(const c of cells){const row=c.address.match(/\d+$/)![0];const group=rows.get(row)??[];group.push(`<c r="${c.address}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(mask(c.text))}</t></is></c>`);rows.set(row,group);}
+      files.push(entry(`xl/worksheets/sheet${i+1}.xml`,`<worksheet xmlns="${S}"><sheetData>${Array.from(rows,([r,c])=>`<row r="${r}">${c.join('')}</row>`).join('')}</sheetData></worksheet>`));
+    });
+    return writeZip(files);
+  }};
+}
