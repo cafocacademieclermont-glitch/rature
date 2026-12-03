@@ -33,7 +33,7 @@ try {
   page.on('console',message=>{if(message.type()==='error'||message.type()==='warning')console.error('Console:',message.text());});
   page.on('requestfailed',request=>console.error('Requête échouée:',new URL(request.url()).origin,request.failure()?.errorText));
   page.on('response',response=>{if(response.status()>=400)console.error('HTTP',response.status(),new URL(response.url()).origin);});
-  await page.goto(origin+(demo?'/rature/demo/':'/'));
+  await page.goto(origin+(demo?'/rature/':'/'));
   assert.equal(await page.evaluate(()=>crossOriginIsolated),!demo,'Isolation requise pour le moteur WASM');
   const section=page.locator('section').filter({has:page.getByRole('heading',{name:'Dossier multi-format — expérimental',exact:true})});
   await section.locator('input[type=file]').first().setInputFiles([
