@@ -63,7 +63,7 @@ export async function readOffice(file:File):Promise<OfficeSource> {
       if(nodes(c,S,'f').length && !text) text='[FORMULE NON CALCULÉE]';
       const formula=nodes(c,S,'f')[0]?.textContent??'';
       // Only self-contained arithmetic without names, strings, links or cell references.
-      const safeFormula=/^[0-9+*/(). \-]+$/.test(formula) && formula.length<=200 ? formula : '';
+      const safeFormula=/^[0-9+*/(). -]+$/.test(formula) && formula.length<=200 ? formula : '';
       return {address,text,kind,safeFormula};
     });
   });
