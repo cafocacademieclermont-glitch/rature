@@ -39,8 +39,14 @@ try {
   await section.locator('input[type=file]').first().setInputFiles([
     {name:'input.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:await readFile('tests/generated/input.docx')},
     {name:'input.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:await readFile('tests/generated/input.xlsx')},
+  ]);
+  await section.getByLabel('Ajouter des fichiers').setInputFiles([
+    {name:'a-retirer.csv',mimeType:'text/csv',buffer:Buffer.from('Fichier fictif à retirer')},
     {name:'contact.csv',mimeType:'text/csv',buffer:Buffer.from('Nom,Contact\nJean Dupont,jean@example.test\nMarie Martin,marie@example.test\nRATURE-CANARY-2026-7F2A,')},
   ]);
+  assert.equal(await section.getByRole('list',{name:'Fichiers sélectionnés'}).getByRole('listitem').count(),4,'Ajout cumulatif des fichiers');
+  await section.getByRole('button',{name:'Retirer a-retirer.csv',exact:true}).click();
+  assert.equal(await section.getByRole('list',{name:'Fichiers sélectionnés'}).getByRole('listitem').count(),3,'Retrait individuel');
   analysing=true;
   const analyse=section.getByRole('button',{name:'Analyser les 3 fichiers'});
   await analyse.click();
