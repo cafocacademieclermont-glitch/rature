@@ -82,17 +82,17 @@ export function MixedDossier() {
     <label>Fichiers <input type="file" multiple accept=".pdf,.docx,.xlsx,.csv" disabled={busy} onChange={select}/></label>
     <label>Répertoire <input type="file" {...{webkitdirectory:''}} multiple disabled={busy} onChange={select}/></label>
     <ul className="max-h-40 overflow-auto text-sm">{files.map((f,i)=><li key={i}>{f.webkitRelativePath||f.name}</li>)}</ul>
-    <button className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!files.length} onClick={()=>void analyse()}>Analyser les {files.length} fichiers</button>
+    <button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!files.length} onClick={()=>void analyse()}>Analyser les {files.length} fichiers</button>
     {status&&<p role="status">{status}</p>}{error&&<p role="alert" className="text-red-600">{error}</p>}
     {sources.length>0&&<div className="flex flex-col gap-3">
       <h3 className="font-semibold">Informations à masquer dans tout le dossier</h3>
       <div className="max-h-64 overflow-auto">{terms.map(t=><label key={t} className="block break-all"><input type="checkbox" disabled={busy} checked={!excluded.includes(t)} onChange={e=>{setReview(false);setExcluded(old=>e.target.checked?old.filter(x=>x!==t):[...old,t]);}}/> {t}</label>)}</div>
       <label>Ajouter une information oubliée <input className="border rounded p-2" value={manual} disabled={busy} onChange={e=>setManual(e.target.value)}/></label>
-      <button disabled={busy||manual.trim().length<2} onClick={()=>{setTerms(old=>[...new Set([...old,manual.trim()])].sort());setExcluded(old=>old.filter(x=>x!==manual.trim()));setManual('');setReview(false);}}>Ajouter</button>
+      <button type="button" disabled={busy||manual.trim().length<2} onClick={()=>{setTerms(old=>[...new Set([...old,manual.trim()])].sort());setExcluded(old=>old.filter(x=>x!==manual.trim()));setManual('');setReview(false);}}>Ajouter</button>
       <details><summary>Consulter les textes extraits avant export</summary>{sources.map(s=><details key={s.path}><summary>{s.path}</summary><pre className="whitespace-pre-wrap max-h-64 overflow-auto">{s.text.join('\n')}</pre></details>)}</details>
       <label><input type="checkbox" disabled={busy} checked={keep} onChange={e=>{setKeep(e.target.checked);setReview(false);}}/> Conserver les noms de répertoires d’origine sauf termes sélectionnés (vérifier les autres noms identifiants)</label>
       <label><input type="checkbox" disabled={busy} checked={review} onChange={e=>setReview(e.target.checked)}/> J’ai vérifié les textes et les informations à masquer.</label>
-      <button className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!review} onClick={()=>void download()}>Exporter le ZIP</button>
+      <button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!review} onClick={()=>void download()}>Exporter le ZIP</button>
     </div>}
   </section>;
 }
