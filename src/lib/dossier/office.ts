@@ -28,14 +28,17 @@ export type OfficeSource = { text: string[]; export: (mask:(s:string)=>string)=>
 export async function readOffice(file:File):Promise<OfficeSource> {
   const entries=await readZip(new Uint8Array(await file.arrayBuffer()));
   if(/\.docx$/i.test(file.name)) {
-    const paragraphs:string[]=[];
+    const paragraphs:{text:string;heading:boolean;bold:boolean}[]=[];
     const parts=entries.filter(e=>/^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/.test(e.name));
     if(!parts.some(p=>p.name==='word/document.xml')) throw new Error('Word invalide');
     for(const part of parts) {
       const doc=xml(part.data);
-      for(const p of nodes(doc,W,'p')) paragraphs.push(textOf(p,W));
+      for(const p of nodes(doc,W,'p')) {
+        const style=nodes(p,W,'pStyle')[0]?.getAttributeNS(W,'val')??'';
+        paragraphs.push({text:textOf(p,W),heading:/^Heading[1-9]$/.test(style),bold:nodes(p,W,'b').length>0});
+      }
     }
-    return {text:paragraphs,export:mask=>writeZip([...base('word/document.xml','application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'),entry('word/document.xml',`<w:document xmlns:w="${W}"><w:body>${paragraphs.map(p=>`<w:p><w:r><w:t xml:space="preserve">${escapeXml(mask(p))}</w:t></w:r></w:p>`).join('')}<w:sectPr/></w:body></w:document>`)])};
+    return {text:paragraphs.map(p=>p.text),export:mask=>writeZip([...base('word/document.xml','application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'),entry('word/document.xml',`<w:document xmlns:w="${W}"><w:body>${paragraphs.map(p=>`<w:p>${p.heading?'<w:pPr><w:spacing w:before="240" w:after="120"/></w:pPr>':''}<w:r>${p.heading?'<w:rPr><w:b/><w:sz w:val="32"/></w:rPr>':p.bold?'<w:rPr><w:b/></w:rPr>':''}<w:t xml:space="preserve">${escapeXml(mask(p.text))}</w:t></w:r></w:p>`).join('')}<w:sectPr/></w:body></w:document>`)])};
   }
   if(!/\.xlsx$/i.test(file.name)) throw new Error('Format non pris en charge');
   const workbook=find(entries,'xl/workbook.xml');
