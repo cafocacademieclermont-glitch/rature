@@ -41,5 +41,6 @@ jobs:
           trap 'kill $! || true' EXIT
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:5173/ >/dev/null && break; sleep 1; done
           node tests/office-browser.mjs
+          node tests/ner-browser.mjs
       - name: Relire et vérifier les exports Office
         run: /tmp/rature-office/bin/python tests/office_fixtures.py verify
