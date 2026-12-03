@@ -59,13 +59,29 @@ export async function readSource(file: File): Promise<Source> {
           finally{st.destroy();}
         }finally{page.destroy();}
       }
+      const expected:string[]=[];
+      for(let i=0;i<output.countPages();i++){
+        const page=output.loadPage(i);
+        try{const st=page.toStructuredText('preserve-whitespace');try{expected.push(st.asText());}finally{st.destroy();}}finally{page.destroy();}
+      }
       // Rebuild using page grafts to avoid carrying document-level metadata or attachments.
       const clean=new PDFDocument();
       try{
         const map=clean.newGraftMap();
         try{for(let i=0;i<output.countPages();i++)map.graftPage(-1,output,i);}finally{map.destroy();}
-        const saved=clean.saveToBuffer({garbage:4,compress:true,clean:true,ascii:false});
-        try{return new Uint8Array(saved.asUint8Array());}finally{saved.destroy();}
+        const saved=clean.saveToBuffer({garbage:4,compress:true,clean:false,ascii:false});
+        try{
+          const bytes=new Uint8Array(saved.asUint8Array());
+          const reopened=PDFDocument.openDocument(bytes,'application/pdf') as import('mupdf').PDFDocument;
+          try{
+            if(reopened.countPages()!==expected.length)throw new Error('Nombre de pages modifié');
+            for(let i=0;i<expected.length;i++){
+              const page=reopened.loadPage(i);
+              try{const st=page.toStructuredText('preserve-whitespace');try{const text=st.asText();if(text!==expected[i]||mask(text)!==text)throw new Error('PDF exporté illisible ou données résiduelles');}finally{st.destroy();}}finally{page.destroy();}
+            }
+          }finally{reopened.destroy();}
+          return bytes;
+        }finally{saved.destroy();}
       }finally{clean.destroy();}
     }finally{output.destroy();}
   }};
