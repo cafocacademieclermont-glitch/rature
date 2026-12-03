@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
