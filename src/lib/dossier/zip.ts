@@ -13,7 +13,7 @@ function crc32(data: Uint8Array) {
 }
 export function safePath(path: string) {
   const parts = path.replaceAll('\\', '/').split('/');
-  if (parts.some(p => !p || p === '.' || p === '..' || /[:\x00-\x1f]/.test(p))) throw new Error('Chemin non sûr');
+  if (parts.some(p => !p || p === '.' || p === '..' || (p.includes(':') || Array.from(p).some(c => c.charCodeAt(0) < 32)))) throw new Error('Chemin non sûr');
   return parts.join('/');
 }
 export function writeZip(entries: ZipEntry[]): Uint8Array<ArrayBuffer> {
