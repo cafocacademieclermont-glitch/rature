@@ -80,7 +80,7 @@ export function MixedDossier() {
       const mime:Record<string,string>={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv;charset=utf-8'};
       if(direct&&!Object.hasOwn(mime,extension))throw new Error('Format non accepté');
       const bytes=direct?await sources[0].export(selected):await exportDossier(sources,selected,keep);
-      const url=URL.createObjectURL(new Blob([bytes],{type:direct?mime[extension]:'application/zip'}));
+      const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:direct?mime[extension]:'application/zip'}));
       const a=document.createElement('a');a.href=url;a.download=direct?`Document_anonymise.${extension}`:'Dossier_anonymise.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
       setStatus(direct?'Fichier créé. Contrôlez-le avant transmission.':'ZIP créé. Contrôlez chaque fichier avant transmission.');
     }catch{setError('Export interrompu. Aucun fichier partiel n’a été fourni.');}
