@@ -155,3 +155,17 @@ test('adresses, dates abrégées et identité en tête de CV fictif',()=>{
  expect(contextualDetections(['CV\nIngénieur logiciel\nContact : test@example.invalid'],'cv').some(e=>e.text==='Ingénieur logiciel')).toBe(false);
  expect(universalDetections(['Budget\nTotal : 1200 EUR\nDurée : 3 jours'])).toEqual([]);
 });
+
+import {directoryDetections} from '../src/lib/dossier/directory.ts';
+test('organigramme fictif : blocs spatiaux et fonctions conservées',()=>{
+ const line=(text:string,x:number,y:number,right=x+100)=>({text,x,y,right});
+ const pages=[[line('ORGANIGRAMME',200,10),line('Alix Fictor',20,100),line('Responsable technique',20,125),line('Lina Vallorin',300,100),line('Directrice',300,125),line('Service Financier',300,200)]];
+ const found=directoryDetections(pages);
+ expect(found).toContainEqual({text:'Alix Fictor',type:'PER'});
+ expect(found).toContainEqual({text:'Lina Vallorin',type:'PER'});
+ expect(found.some(e=>e.text==='Directrice'||e.text==='Service Financier')).toBe(false);
+ expect(directoryDetections([pages[0].slice(1)])).toEqual([]);
+ const sample=['Annuaire\nAlix Fictor\nResponsable technique'];
+ expect(documentKind(sample)).toBe('directory');
+ expect(contextualDetections(sample,'directory')).toContainEqual({text:'Alix Fictor',type:'PER'});
+});
