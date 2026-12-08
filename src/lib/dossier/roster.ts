@@ -27,3 +27,24 @@ export function rosterDetections(pages:PositionedLine[][]):LocalDetection[]{
  }
  return result;
 }
+
+// Conservative evidence: a complete generic occupational label in a known professional column.
+export function professionalLines(pages:PositionedLine[][]):string[]{
+ const all=pages.flat();
+ if(!all.some(l=>/liste\s+(?:des|de)\s+(?:participants|stagiaires|inscrits)|liste\s+nominative/iu.test(l.text)))return [];
+ const job=all.find(l=>/^famille professionnelle$/iu.test(l.text.trim()));
+ const grade=all.find(l=>/^grade$/iu.test(l.text.trim()));
+ const date=all.find(l=>/^date entrée fpt$/iu.test(l.text.trim()));
+ if(!job||!grade||!date||!(job.x<grade.x&&grade.x<date.x))return [];
+ const generic=/^(?:agent|rédacteur|redacteur|adjoint administratif|technicien|secrétaire|secretaire|attaché|assistant administratif|assistante administrative|éducation et animation|education et animation)(?:\s+(?:principal(?:e)?(?:\s+de)?\s+[12](?:ère|ere|ème|eme)\s+classe|de\s+gestion administrative|rh et communication))?$/iu;
+ return all.filter(l=>l.x>=job.x-45&&l.right<date.x-10&&generic.test(l.text.trim())).map(l=>l.text.trim());
+}
+export function confirmedProfessionalCandidate(term:string,lines:string[],safeLines:string[]):boolean{
+ if(!safeLines.length)return false;
+ const norm=(s:string)=>s.trim().normalize('NFC').toLocaleLowerCase('fr');
+ const candidate=norm(term);
+ if(!candidate)return false;
+ // Every occurrence must be a complete known professional line. No global name allowlist.
+ const occurrences=lines.filter(l=>norm(l).includes(candidate));
+ return occurrences.length>0&&occurrences.every(l=>safeLines.some(s=>norm(s)===norm(l)));
+}

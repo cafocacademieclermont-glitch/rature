@@ -5,6 +5,7 @@ import { categoryLabel, defaultMask, type Profile } from '@/lib/dossier/profiles
 import { localDetections, ambiguousTerm } from '@/lib/dossier/localDetection.ts';
 import { completeDetectedWords, isGrammaticalFragment } from '@/lib/dossier/terms.ts';
 import { documentKind, kindLabel, contextualDetections, locationVariants } from '@/lib/dossier/documentKind.ts';
+import { confirmedProfessionalCandidate } from '@/lib/dossier/roster.ts';
 import { joinPagesForNer } from '@/models/utils.ts';
 import type { GroupedEntity } from '@/types/index.ts';
 
@@ -72,7 +73,7 @@ export function MixedDossier() {
             active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result')resolve(e.data.entities);if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
             active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
           });
-          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
+          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&confirmedProfessionalCandidate(term,s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)),s.professional??[]))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
         }
       }
       // Retain a candidate if it also occurs outside the confirmed grammatical context.

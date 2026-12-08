@@ -1,5 +1,5 @@
 import { safePath, writeZip, type ZipEntry } from './zip.ts';
-import { rosterDetections, type PositionedLine } from './roster.ts';
+import { rosterDetections, professionalLines, type PositionedLine } from './roster.ts';
 import type { LocalDetection } from './localDetection.ts';
 import { termPattern } from './terms.ts';
 import { readOffice } from './office.ts';
@@ -10,7 +10,7 @@ export function socialUrls(text:string):string[]{
 }
 function mandatoryMask(text:string){for(const url of socialUrls(text))text=text.replaceAll(url,'[MASQUÉ]');return text;}
 
-export type Source = { path: string; text: string[]; local?: LocalDetection[]; export: (terms: string[]) => Promise<Uint8Array> };
+export type Source = { path: string; text: string[]; local?: LocalDetection[]; professional?: string[]; export: (terms: string[]) => Promise<Uint8Array> };
 export function masker(terms: string[]) {
   const regex=termPattern(terms);
   return (s:string)=>{const safe=mandatoryMask(s);return regex?safe.replace(regex,'[MASQUÉ]'):safe;};
@@ -36,7 +36,7 @@ export async function readSource(file: File): Promise<Source> {
       try {const st=p.toStructuredText('preserve-whitespace');try{const t=st.asText();if(t.trim().length<15)throw new Error('Page sans texte exploitable : OCR nécessaire');pages.push(t);const lines:PositionedLine[]=[];let line='',x=Infinity,y=Infinity,right=-Infinity;st.walk({beginLine(){line='';x=Infinity;y=Infinity;right=-Infinity;},onChar(c,origin,_font,_size,quad){line+=c;x=Math.min(x,quad[0],quad[4]);y=Math.min(y,origin[1]);right=Math.max(right,quad[2],quad[6]);},endLine(){if(line.trim())lines.push({text:line,x,y,right});}});positioned.push(lines);}finally{st.destroy();}}finally{p.destroy();}
     }
   }finally{pdf.destroy();}
-  return {path,text:pages,local:rosterDetections(positioned),export:async terms=>{
+  return {path,text:pages,local:rosterDetections(positioned),professional:professionalLines(positioned),export:async terms=>{
     const output=PDFDocument.openDocument(new Uint8Array(await file.arrayBuffer()),'application/pdf') as import('mupdf').PDFDocument;
     try {
       for(let i=0;i<output.countPages();i++){
