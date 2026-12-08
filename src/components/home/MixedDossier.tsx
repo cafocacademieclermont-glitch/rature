@@ -11,6 +11,7 @@ import type { GroupedEntity } from '@/types/index.ts';
 
 export function MixedDossier() {
   const [files,setFiles]=useState<File[]>([]);
+  const [folderImport,setFolderImport]=useState(false);
   const [sources,setSources]=useState<Source[]>([]);
   const [terms,setTerms]=useState<string[]>([]);
   const [profile,setProfile]=useState<Profile>('reinforced');
@@ -33,6 +34,7 @@ export function MixedDossier() {
     const accepted=all.filter(f=>/\.(pdf|docx|xlsx|csv)$/i.test(f.name));
     if(!all.length)return;
     resetAnalysis();
+    if(folder)setFolderImport(true);
     setFiles(old=>folder?accepted:[...old,...accepted]);
     setError(all.length!==accepted.length?'Des formats non pris en charge ont été exclus. Ils ne seront pas exportés.':'');
     e.target.value='';
@@ -84,24 +86,25 @@ export function MixedDossier() {
     }catch{setError('Analyse impossible : document illisible, PDF scanné, format non pris en charge ou modèle indisponible. Aucun export partiel.');setStatus('');}
     finally{w?.terminate();worker.current=null;setBusy(false);}
   }
-  async function download(direct=false){
-    if(busy||!review||!sources.length||(direct&&sources.length!==1))return;
+  async function download(index?:number){
+    const direct=index!==undefined;
+    if(busy||!review||!sources.length||(direct&&(!sources[index]||(folderImport&&sources.length!==1))))return;
     setBusy(true);setError('');setStatus(direct?'Création du fichier local':'Création du ZIP local');
     try{
       const selected=terms.filter(t=>!excluded.includes(t));
-      const extension=sources[0].path.split('.').pop()?.toLowerCase()??'';
+      const extension=sources[index??0].path.split('.').pop()?.toLowerCase()??'';
       const mime:Record<string,string>={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv;charset=utf-8'};
       if(direct&&!Object.hasOwn(mime,extension))throw new Error('Format non accepté');
-      const bytes=direct?await sources[0].export(selected):await exportDossier(sources,selected,keep);
+      const bytes=direct?await sources[index??0].export(selected):await exportDossier(sources,selected,keep);
       const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:direct?mime[extension]:'application/zip'}));
-      const a=document.createElement('a');a.href=url;a.download=direct?`Document_anonymise.${extension}`:'Dossier_anonymise.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      const a=document.createElement('a');a.href=url;a.download=direct?sources.length===1?`Document_anonymise.${extension}`:`Document_anonymise_${String((index??0)+1).padStart(3,'0')}.${extension}`:'Dossier_anonymise.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
       setStatus(direct?'Fichier créé. Contrôlez-le avant transmission.':'ZIP créé. Contrôlez chaque fichier avant transmission.');
     }catch{setError('Export interrompu. Aucun fichier partiel n’a été fourni.');}
     finally{setBusy(false);}
   }
   return <section className="rounded-xl border border-border-theme bg-card p-6 flex flex-col gap-4">
     <h2 className="text-2xl font-semibold">Dossier multi-format — expérimental</h2>
-    <p>PDF, Word DOCX, Excel XLSX et CSV UTF-8. Téléchargement direct pour un fichier unique, ou export ZIP avec sous-répertoires. Les fichiers Office sont reconstruits : titres et gras simples, nombres et booléens Excel et certaines formules arithmétiques sont conservés. Les mises en forme complexes, images, objets incorporés et autres formules ne sont pas conservés.</p>
+    <p>PDF, Word DOCX, Excel XLSX et CSV UTF-8. Téléchargement individuel des fichiers indépendants, ou export ZIP avec sous-répertoires. Les fichiers Office sont reconstruits : titres et gras simples, nombres et booléens Excel et certaines formules arithmétiques sont conservés. Les mises en forme complexes, images, objets incorporés et autres formules ne sont pas conservés.</p>
     <p className="text-sm text-fg-muted">Les PDF scannés ne sont pas acceptés. Toutes les images matricielles (photos, signatures numérisées, logos, captures d’écran) sont supprimées à l’export. Les URL de réseaux sociaux reconnues et les liens cliquables PDF sont supprimés automatiquement. Les dessins vectoriels, le texte et les données indirectement identifiantes doivent être vérifiés séparément. Ne pas utiliser sur des données réelles avant validation.</p>
     <fieldset className="border rounded p-3 space-y-2" disabled={busy}>
       <legend className="font-semibold">Profil de traitement</legend>
@@ -115,7 +118,7 @@ export function MixedDossier() {
     </div>
     <div className="flex items-center justify-between gap-2">
       <span>{files.length} fichier(s) sélectionné(s)</span>
-      <button type="button" className="underline" disabled={busy||!files.length} onClick={()=>{setFiles([]);resetAnalysis();}}>Vider la sélection</button>
+      <button type="button" className="underline" disabled={busy||!files.length} onClick={()=>{setFiles([]);setFolderImport(false);resetAnalysis();}}>Vider la sélection</button>
     </div>
     <ul aria-label="Fichiers sélectionnés" className="max-h-48 overflow-auto text-sm">{files.map((f,i)=><li key={i} className="flex items-center justify-between gap-2 py-1"><span className="break-all">{f.webkitRelativePath||f.name}</span><button type="button" className="underline shrink-0" aria-label={`Retirer ${f.webkitRelativePath||f.name}`} disabled={busy} onClick={()=>{setFiles(old=>old.filter((_,index)=>index!==i));resetAnalysis();}}>Retirer</button></li>)}</ul>
     <button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!files.length} onClick={()=>void analyse()}>Analyser les {files.length} fichiers</button>
@@ -137,7 +140,7 @@ export function MixedDossier() {
       <details><summary>Consulter les textes extraits avant export</summary>{sources.map((s,i)=><details key={`${s.path}-${i}`}><summary>{s.path}</summary><pre className="whitespace-pre-wrap max-h-64 overflow-auto">{s.text.join('\n')}</pre></details>)}</details>
       <label><input type="checkbox" disabled={busy} checked={keep} onChange={e=>{setKeep(e.target.checked);setReview(false);}}/> Conserver les noms de répertoires d’origine sauf termes sélectionnés (vérifier les autres noms identifiants)</label>
       <label><input type="checkbox" disabled={busy} checked={review} onChange={e=>setReview(e.target.checked)}/> J’ai vérifié les textes et les informations à masquer.</label>
-      {sources.length===1&&<button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!review} onClick={()=>void download(true)}>Télécharger le fichier anonymisé (.{sources[0].path.split('.').pop()?.toLowerCase()})</button>}
+      {(!folderImport||sources.length===1)&&<div className="flex flex-col gap-2"><h4 className="font-semibold">Téléchargements individuels</h4>{sources.map((s,i)=><div key={i} className="flex flex-wrap items-center justify-between gap-2"><span className="break-all text-sm">{s.path}</span><button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!review} onClick={()=>void download(i)}>Télécharger le fichier{sources.length>1?` ${i+1}`:''} anonymisé (.{s.path.split('.').pop()?.toLowerCase()})</button></div>)}</div>}
       <button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!review} onClick={()=>void download()}>Exporter le ZIP</button>
     </div>}
   </section>;
