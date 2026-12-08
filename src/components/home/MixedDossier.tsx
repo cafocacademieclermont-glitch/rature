@@ -3,7 +3,7 @@ import { readSource, exportDossier, type Source } from '@/lib/dossier/sources.ts
 import WorkerUrl from '@/workers/nerWorker.ts?worker&url';
 import { categoryLabel, defaultMask, type Profile } from '@/lib/dossier/profiles.ts';
 import { localDetections, ambiguousTerm } from '@/lib/dossier/localDetection.ts';
-import { completeDetectedWords } from '@/lib/dossier/terms.ts';
+import { completeDetectedWords, isGrammaticalFragment } from '@/lib/dossier/terms.ts';
 import { joinPagesForNer } from '@/models/utils.ts';
 import type { GroupedEntity } from '@/types/index.ts';
 
@@ -56,6 +56,7 @@ export function MixedDossier() {
         };
       });
       const found=new Map<string,Set<string>>();
+      const grammaticalCandidates=new Set<string>();
       for(const [i,s] of prepared.entries()){
         setStatus(`Analyse ${i+1}/${prepared.length}`);
         for(const e of [...localDetections(s.text),...(s.local??[])]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
@@ -70,9 +71,11 @@ export function MixedDossier() {
             active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result')resolve(e.data.entities);if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
             active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
           });
-          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
+          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
         }
       }
+      // Retain a candidate if it also occurs outside the confirmed grammatical context.
+      for(const term of grammaticalCandidates){if(prepared.some(s=>s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)).some(line=>new RegExp('(?<![\\p{L}\\p{M}])'+term+'(?![\\p{L}\\p{M}])','iu').test(line)&&!isGrammaticalFragment(term,line,'PER')))){const types=found.get(term)??new Set<string>();types.add('PRENOM_PERSONNE');found.set(term,types);}}
       const groups=Object.fromEntries([...found].map(([term,types])=>[term,[...types]]));
       setCategories(groups);setSources(prepared);setTerms([...found.keys()].sort());setExcluded([...found].filter(([,types])=>!defaultMask(profile,[...types])).map(([term])=>term));setStatus('Analyse terminée : vérifiez les données avant export.');
     }catch{setError('Analyse impossible : document illisible, PDF scanné, format non pris en charge ou modèle indisponible. Aucun export partiel.');setStatus('');}
