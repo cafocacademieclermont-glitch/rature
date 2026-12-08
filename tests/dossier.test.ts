@@ -73,3 +73,11 @@ test('colonnes PDF synthétiques sur quatre pages, vingt participants',()=>{
  expect(found.some(e=>e.text==='DIRECTEUR')).toBe(false);
  expect(found).toContainEqual({text:'COMMUNE DE VALDORINE',type:'NOM_SOCIETE'});
 });
+
+import {isGrammaticalFragment} from '../src/lib/dossier/terms.ts';
+test('fragment grammatical contextualisé, sans exclusion des noms courts',()=>{
+ expect(isGrammaticalFragment('re','Savoir utiliser correctement re','PRENOM_PERSONNE')).toBe(true);
+ expect(isGrammaticalFragment('re','Prénom : re','PRENOM_PERSONNE')).toBe(false);
+ for(const name of ['Li','An','Léa','Re'])expect(isGrammaticalFragment(name,'Prénom : '+name,'PRENOM_PERSONNE')).toBe(false);
+ expect(masker(['Li','An','Léa'])('Li An Léa')).toBe('[MASQUÉ] [MASQUÉ] [MASQUÉ]');
+});

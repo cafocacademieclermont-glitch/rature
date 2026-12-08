@@ -12,3 +12,10 @@ export function completeDetectedWords(text:string,start:number,end:number):strin
   }
   return text.slice(start,end).trim();
 }
+
+ // Only reject a known grammatical fragment in an explicit non-nominative context.
+ // A matching identity elsewhere always overrides this rule.
+export function isGrammaticalFragment(term:string,line:string,type:string):boolean{
+ if(!['PER','PRENOM_PERSONNE','NOM_PERSONNE'].includes(type)||term!=='re')return false;
+ return /\bcorrectement\s+re\s*$/u.test(line.trim())||/\bcorrectement\s+re\s+réglementairement\b/u.test(line);
+}
