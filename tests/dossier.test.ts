@@ -81,3 +81,23 @@ test('fragment grammatical contextualisé, sans exclusion des noms courts',()=>{
  for(const name of ['Li','An','Léa','Re'])expect(isGrammaticalFragment(name,'Prénom : '+name,'PRENOM_PERSONNE')).toBe(false);
  expect(masker(['Li','An','Léa'])('Li An Léa')).toBe('[MASQUÉ] [MASQUÉ] [MASQUÉ]');
 });
+
+import {documentKind,contextualDetections,locationVariants} from '../src/lib/dossier/documentKind.ts';
+test('classification indépendante dans un dossier mixte',()=>{
+ const cv=['Compétences\nFormation\nExpériences professionnelles\nPrénom : Li\nli@example.invalid'];
+ const roster=['LISTE DES PARTICIPANTS\nSession FICT12345'];
+ expect(documentKind(cv)).toBe('cv');
+ expect(documentKind(roster)).toBe('roster');
+ expect(documentKind(['Objet : demande'])).toBe('administrative');
+ expect(documentKind(['texte sans structure'])).toBe('unknown');
+ expect(contextualDetections(cv,'cv')).toContainEqual({text:'Li',type:'PER'});
+ expect(contextualDetections(roster,'roster')).toContainEqual({text:'FICT12345',type:'REFERENCE'});
+ expect(masker(['Li'])('Li')).toBe('[MASQUÉ]');
+});
+test('variantes de lieu observées sur deux lignes',()=>{
+ const variants=locationVariants(['Valdorine sur Lune\nValdorine\nsur Lune'],'Valdorine-sur-Lune');
+ expect(variants).toContain('Valdorine sur Lune');
+ expect(variants).toContain('Valdorine');
+ expect(variants).toContain('sur Lune');
+ expect(masker(variants)('Valdorine\nsur Lune')).toBe('[MASQUÉ]');
+});
