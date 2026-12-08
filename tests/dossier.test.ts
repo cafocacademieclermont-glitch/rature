@@ -2,6 +2,7 @@ import {test,expect} from 'bun:test';
 import {writeZip,readZip,safePath} from '../src/lib/dossier/zip.ts';
 import {exportDossier,masker} from '../src/lib/dossier/sources.ts';
 import {completeDetectedWords} from '../src/lib/dossier/terms.ts';
+import {localDetections,ambiguousTerm} from '../src/lib/dossier/localDetection.ts';
 const enc=new TextEncoder(),dec=new TextDecoder();
 test('ZIP UTF-8 : arborescence et contenu',async()=>{
  const entries=[{name:'Dossier/Étage/Document_001.docx',data:enc.encode('abc')},{name:'Dossier/Document_002.xlsx',data:enc.encode('xyz')}];
@@ -47,4 +48,15 @@ test('dossier de 60 pièces dans 6 sous-répertoires',async()=>{
 test('fragments fictifs : limites Unicode et reconstruction locale',()=>{
  expect(completeDetectedWords('Lieu : Valdorine',12,16)).toBe('Valdorine');
  expect(masker(['re','Élo','Valdorine'])('cadre directeur préÉlo Valdorine re')).toBe('cadre directeur préÉlo [MASQUÉ] [MASQUÉ]');
+});
+
+test('liste nominative synthétique et téléphone complet',()=>{
+ const found=localDetections(['LISTE DES PARTICIPANTS\n1 - VALLORIN-DESMETS Élodie\nCOMMUNE DE VALDORINE\n2 - FICTON Marc\n+32 2 123 45 67']);
+ expect(found).toContainEqual({text:'VALLORIN-DESMETS',type:'NOM_PERSONNE'});
+ expect(found).toContainEqual({text:'Élodie',type:'PRENOM_PERSONNE'});
+ expect(found).toContainEqual({text:'COMMUNE DE VALDORINE',type:'NOM_SOCIETE'});
+ expect(found).toContainEqual({text:'+32 2 123 45 67',type:'TELEPHONE'});
+ expect(completeDetectedWords('Valdorine-sur-Lune',3,7)).toBe('Valdorine-sur-Lune');
+ expect(ambiguousTerm('re',['PRENOM_PERSONNE'])).toBe(true);
+ expect(localDetections(['1 - DIRECTEUR Technique'])).toEqual([]);
 });
