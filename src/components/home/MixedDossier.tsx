@@ -4,6 +4,7 @@ import WorkerUrl from '@/workers/nerWorker.ts?worker&url';
 import { categoryLabel, defaultMask, type Profile } from '@/lib/dossier/profiles.ts';
 import { localDetections, ambiguousTerm } from '@/lib/dossier/localDetection.ts';
 import { completeDetectedWords, isGrammaticalFragment } from '@/lib/dossier/terms.ts';
+import { documentKind, kindLabel, contextualDetections, locationVariants } from '@/lib/dossier/documentKind.ts';
 import { joinPagesForNer } from '@/models/utils.ts';
 import type { GroupedEntity } from '@/types/index.ts';
 
@@ -59,7 +60,7 @@ export function MixedDossier() {
       const grammaticalCandidates=new Set<string>();
       for(const [i,s] of prepared.entries()){
         setStatus(`Analyse ${i+1}/${prepared.length}`);
-        for(const e of [...localDetections(s.text),...(s.local??[])]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
+        for(const e of [...localDetections(s.text),...(s.local??[]),...contextualDetections(s.text,documentKind(s.text))]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
         // Group text into bounded chunks to avoid huge per-cell page lists.
         const chunks:string[][]=[];let chunk:string[]=[];let size=0;
         for(const t of s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)).filter(t=>t.trim())){if(size+t.length>6000 && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
@@ -76,6 +77,7 @@ export function MixedDossier() {
       }
       // Retain a candidate if it also occurs outside the confirmed grammatical context.
       for(const term of grammaticalCandidates){if(prepared.some(s=>s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)).some(line=>new RegExp('(?<![\\p{L}\\p{M}])'+term+'(?![\\p{L}\\p{M}])','iu').test(line)&&!isGrammaticalFragment(term,line,'PER')))){const types=found.get(term)??new Set<string>();types.add('PRENOM_PERSONNE');found.set(term,types);}}
+      for(const [term,types] of [...found])if([...types].some(t=>['VILLE','LOC','STATE','COUNTRY'].includes(t))){for(const variant of locationVariants(prepared.flatMap(s=>s.text),term)){const existing=found.get(variant)??new Set<string>();for(const type of types)existing.add(type);found.set(variant,existing);}}
       const groups=Object.fromEntries([...found].map(([term,types])=>[term,[...types]]));
       setCategories(groups);setSources(prepared);setTerms([...found.keys()].sort());setExcluded([...found].filter(([,types])=>!defaultMask(profile,[...types])).map(([term])=>term));setStatus('Analyse terminée : vérifiez les données avant export.');
     }catch{setError('Analyse impossible : document illisible, PDF scanné, format non pris en charge ou modèle indisponible. Aucun export partiel.');setStatus('');}
@@ -119,6 +121,7 @@ export function MixedDossier() {
     {status&&<p role="status">{status}</p>}{error&&<p role="alert" className="text-red-600">{error}</p>}
     {sources.length>0&&<div className="flex flex-col gap-3">
       <h3 className="font-semibold">Informations à masquer dans tout le dossier</h3>
+      <ul className="text-sm">{sources.map((s,i)=><li key={i}>{s.path} — {kindLabel[documentKind(s.text)]}</li>)}</ul>
       <div className="border rounded p-3 space-y-2">
         <h4 className="font-semibold">Catégories à masquer</h4>
         {[...new Set(terms.flatMap(t=>(categories[t]??['MANUAL']).map(categoryLabel)))].sort().map(label=>{
