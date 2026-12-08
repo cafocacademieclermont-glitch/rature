@@ -113,3 +113,15 @@ test('contexte professionnel explicite et conservation des homonymes sensibles',
  expect(confirmedProfessionalCandidate('Li',['FICTON Li'],safe)).toBe(false);
  expect(professionalLines([[line('AGENT',200)]])).toEqual([]);
 });
+
+test('dates rédigées en français dans les documents mixtes',()=>{
+ const samples=['Objet : réunion du 7 au 9 octobre 2031','LISTE DES PARTICIPANTS\nReport du 12 au 14 février','CV\nFormation le 1er août 2028','Note libre : 23 décembre'];
+ for(const [i,s] of samples.entries()){
+  const expected=['7 au 9 octobre 2031','12 au 14 février','1er août 2028','23 décembre'][i];
+  const found=contextualDetections([s],documentKind([s]));
+  expect(found).toContainEqual({text:expected,type:'DATE'});
+  expect(masker(found.map(e=>e.text))(s)).not.toContain(expected);
+ }
+ expect(contextualDetections(['mai prochain, 3 jours, 12 agents'],'unknown')).toEqual([]);
+ expect(contextualDetections(['Report du 7 au 9\n octobre 2031'],'administrative')).toContainEqual({text:'octobre 2031',type:'DATE'});
+});
