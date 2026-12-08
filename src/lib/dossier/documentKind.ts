@@ -1,16 +1,20 @@
+import {universalDetections} from './universal.ts';
 import type {LocalDetection} from './localDetection.ts';
-export type DocumentKind='cv'|'roster'|'administrative'|'unknown';
+export type DocumentKind='cv'|'roster'|'administrative'|'ticket'|'email'|'finance'|'unknown';
 export function documentKind(pages:string[]):DocumentKind{
  const t=pages.join('\n').normalize('NFC');
  if(/\bliste\s+(?:des|de)\s+(?:participants|stagiaires|inscrits)\b|\bliste\s+nominative\b/iu.test(t))return 'roster';
  const headings=[/^\s*compétences\s*$/imu,/^\s*(?:formation|formations|diplômes)\s*$/imu,/^\s*(?:expériences? professionnelles?|parcours professionnel)\s*$/imu,/^\s*langues\s*$/imu];
  if(/^\s*(?:curriculum vitae|cv)\s*$/imu.test(t)||headings.filter(r=>r.test(t)).length>=3)return 'cv';
+ if(/^\s*(?:billet|confirmation de réservation|ticket|confirmation d'inscription)\b/imu.test(t))return 'ticket';
+ if(/^\s*(?:de|from)\s*:/imu.test(t)&&/^\s*(?:à|to|objet|subject)\s*:/imu.test(t))return 'email';
+ if(/^\s*(?:budget|facture|devis|bilan comptable)\b/imu.test(t))return 'finance';
  if(/^\s*(?:objet\s*:|rapport\b|compte rendu\b|attestation\b|convocation\b)/imu.test(t))return 'administrative';
  return 'unknown';
 }
-export const kindLabel:Record<DocumentKind,string>={cv:'CV',roster:'Liste nominative',administrative:'Document administratif',unknown:'Type indéterminé'};
+export const kindLabel:Record<DocumentKind,string>={cv:'CV',roster:'Liste nominative',administrative:'Document administratif',ticket:'Billet ou réservation',email:'Courriel',finance:'Document financier',unknown:'Type indéterminé'};
 export function contextualDetections(pages:string[],kind:DocumentKind):LocalDetection[]{
- const result:LocalDetection[]=[];
+ const result:LocalDetection[]=universalDetections(pages);
  const month=String.raw`(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)`;
  const day=String.raw`(?:0?[1-9]|[12]\d|3[01])(?:er)?`;
  const date=new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${day}\s+(?:au|à|et|[-–])\s+)?${day}\s+${month}(?:\s+(?:19|20)\d{2})?(?![\p{L}\p{N}])`,'giu');
