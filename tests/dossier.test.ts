@@ -1,6 +1,7 @@
 import {test,expect} from 'bun:test';
 import {writeZip,readZip,safePath} from '../src/lib/dossier/zip.ts';
 import {exportDossier,masker} from '../src/lib/dossier/sources.ts';
+import {completeDetectedWords} from '../src/lib/dossier/terms.ts';
 const enc=new TextEncoder(),dec=new TextDecoder();
 test('ZIP UTF-8 : arborescence et contenu',async()=>{
  const entries=[{name:'Dossier/Étage/Document_001.docx',data:enc.encode('abc')},{name:'Dossier/Document_002.xlsx',data:enc.encode('xyz')}];
@@ -41,4 +42,9 @@ test('dossier de 60 pièces dans 6 sous-répertoires',async()=>{
  expect(result.length).toBe(60);
  expect(new Set(result.map(e=>e.name)).size).toBe(60);
  expect(result.every(e=>dec.decode(e.data)==='[MASQUÉ],42')).toBe(true);
+});
+
+test('fragments fictifs : limites Unicode et reconstruction locale',()=>{
+ expect(completeDetectedWords('Lieu : Valdorine',12,16)).toBe('Valdorine');
+ expect(masker(['re','Élo','Valdorine'])('cadre directeur préÉlo Valdorine re')).toBe('cadre directeur préÉlo [MASQUÉ] [MASQUÉ]');
 });

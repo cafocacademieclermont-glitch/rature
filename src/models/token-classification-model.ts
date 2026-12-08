@@ -365,7 +365,7 @@ export class TokenClassificationModel {
 
       const lastToken = entitiesWithOffset[entitiesWithOffset.length - 1];
 
-      if (this.isPartOfWord(token) && lastToken?.page === currentPage) {
+      if (this.isPartOfWord(token) && lastToken?.page === currentPage && position === lastToken.end) {
         const tokenWord = token.word.replace('##', '');
 
         const start = lastToken.start;
@@ -557,7 +557,7 @@ export class TokenClassificationModel {
         const consecutive = entity.start === prev.end + 1;
         const partOfWord = entity.start === prev.end;
 
-        if (sameLabel && (consecutive || partOfWord)) {
+        if (sameLabel && entity.page === prev.page && (consecutive || partOfWord)) {
           current.text = consecutive ? `${current.text} ${entity.text}` : `${current.text}${entity.text}`;
           current.score = Math.max(current.score, currentScore);
           current.end = entity.end;
@@ -580,7 +580,7 @@ export class TokenClassificationModel {
           continue;
         }
 
-        if (currentType === lastEntity.type && lastEntity.end && entity.start === (lastEntity.end + 1)) {
+        if (lastEntity && entity.page === lastEntity.page && currentType === lastEntity.type && lastEntity.end && entity.start === (lastEntity.end + 1)) {
           lastEntity.text = `${lastEntity.text} ${entity.text}`;
           lastEntity.score = Math.max(lastEntity.score, currentScore);
           lastEntity.end = entity.end;
