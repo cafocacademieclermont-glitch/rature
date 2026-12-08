@@ -58,7 +58,7 @@ export function MixedDossier() {
       const found=new Map<string,Set<string>>();
       for(const [i,s] of prepared.entries()){
         setStatus(`Analyse ${i+1}/${prepared.length}`);
-        for(const e of localDetections(s.text)){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
+        for(const e of [...localDetections(s.text),...(s.local??[])]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
         // Group text into bounded chunks to avoid huge per-cell page lists.
         const chunks:string[][]=[];let chunk:string[]=[];let size=0;
         for(const t of s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)).filter(t=>t.trim())){if(size+t.length>6000 && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}

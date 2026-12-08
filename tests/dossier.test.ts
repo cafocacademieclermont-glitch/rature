@@ -60,3 +60,16 @@ test('liste nominative synthétique et téléphone complet',()=>{
  expect(ambiguousTerm('re',['PRENOM_PERSONNE'])).toBe(true);
  expect(localDetections(['1 - DIRECTEUR Technique'])).toEqual([]);
 });
+
+import {rosterDetections} from '../src/lib/dossier/roster.ts';
+test('colonnes PDF synthétiques sur quatre pages, vingt participants',()=>{
+ const line=(text:string,x:number,y:number,right=x+80)=>({text,x,y,right});
+ const pages=Array.from({length:4},(_,p)=>[
+ ...(p===0?[line('LISTE DES PARTICIPANTS',200,10),line('Stagiaires',20,30,95)]:[]),
+ ...Array.from({length:5},(_,i)=>{const n=p*5+i;return [line((n+1)+' - FICTON'+String.fromCharCode(65+n)+' Élodie',15,60+i*50,130),line('COMMUNE DE VALDORINE',15,75+i*50,140),line('DIRECTEUR',200,60+i*50),line('Comprendre et apprendre',400,75+i*50)];}).flat()
+ ]);
+ const found=rosterDetections(pages);
+ for(let i=0;i<20;i++)expect(found).toContainEqual({text:'FICTON'+String.fromCharCode(65+i),type:'NOM_PERSONNE'});
+ expect(found.some(e=>e.text==='DIRECTEUR')).toBe(false);
+ expect(found).toContainEqual({text:'COMMUNE DE VALDORINE',type:'NOM_SOCIETE'});
+});
