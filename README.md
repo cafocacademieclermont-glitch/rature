@@ -10,6 +10,14 @@ Built for corporate lawyers, legal experts, DPOs, and compliance professionals w
 
 ---
 
+## Tester la version CAFoC-GIP
+
+**[Accéder à la démonstration Rature](https://cafocacademieclermont-glitch.github.io/rature/)** — directement dans le navigateur, sans installation.
+
+Cette démonstration est expérimentale : utilisez uniquement des documents synthétiques ou fictifs tant que la validation fonctionnelle et de confidentialité n’est pas complète.
+
+---
+
 ## Features
 
 - **100% local processing**: no uploads & no server
