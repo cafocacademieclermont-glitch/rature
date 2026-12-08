@@ -11,7 +11,15 @@ export function documentKind(pages:string[]):DocumentKind{
 export const kindLabel:Record<DocumentKind,string>={cv:'CV',roster:'Liste nominative',administrative:'Document administratif',unknown:'Type indéterminé'};
 export function contextualDetections(pages:string[],kind:DocumentKind):LocalDetection[]{
  const result:LocalDetection[]=[];
+ const month=String.raw`(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)`;
+ const day=String.raw`(?:0?[1-9]|[12]\d|3[01])(?:er)?`;
+ const date=new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${day}\s+(?:au|à|et|[-–])\s+)?${day}\s+${month}(?:\s+(?:19|20)\d{2})?(?![\p{L}\p{N}])`,'giu');
  for(const page of pages){
+  // Dates explicites, sans masquer les mois isolés ni les durées.
+  for(const m of page.matchAll(date)){
+   result.push({text:m[0],type:'DATE'});
+   if(/\r|\n/u.test(m[0]))for(const part of m[0].split(/\r?\n/u))if(part.trim().length>1)result.push({text:part.trim(),type:'DATE'});
+  }
   if(kind==='roster'||kind==='administrative'){
    for(const m of page.matchAll(/\b(?:[Ss]ession|[Rr]éférence|[Dd]ossier)\s*(?:n[°º]\s*|:\s*)?([A-Z0-9-]{5,})\b/gu)){
     if(/\d/.test(m[1])&&/[A-Z]/.test(m[1]))result.push({text:m[1],type:'REFERENCE'});
