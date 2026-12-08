@@ -101,3 +101,15 @@ test('variantes de lieu observées sur deux lignes',()=>{
  expect(variants).toContain('sur Lune');
  expect(masker(variants)('Valdorine\nsur Lune')).toBe('[MASQUÉ]');
 });
+
+import {professionalLines,confirmedProfessionalCandidate} from '../src/lib/dossier/roster.ts';
+test('contexte professionnel explicite et conservation des homonymes sensibles',()=>{
+ const line=(text:string,x:number,right=x+40)=>({text,x,right,y:30});
+ const pages=[[line('LISTE DES PARTICIPANTS',100),line('Famille professionnelle',220),line('Grade',400),line('Date entrée FPT',600),line('AGENT',200),line('RÉDACTEUR',410),line('FICTON Li',15)]];
+ const safe=professionalLines(pages);
+ expect(safe).toContain('AGENT');
+ expect(confirmedProfessionalCandidate('AGENT',['AGENT','FICTON Li'],safe)).toBe(true);
+ expect(confirmedProfessionalCandidate('AGENT',['AGENT','AGENT Li'],safe)).toBe(false);
+ expect(confirmedProfessionalCandidate('Li',['FICTON Li'],safe)).toBe(false);
+ expect(professionalLines([[line('AGENT',200)]])).toEqual([]);
+});
