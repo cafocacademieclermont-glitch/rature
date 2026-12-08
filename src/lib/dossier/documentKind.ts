@@ -1,4 +1,4 @@
-import {universalDetections} from './universal.ts';
+import {universalDetections,cvHeaderDetections} from './universal.ts';
 import type {LocalDetection} from './localDetection.ts';
 export type DocumentKind='cv'|'roster'|'administrative'|'ticket'|'email'|'finance'|'unknown';
 export function documentKind(pages:string[]):DocumentKind{
@@ -14,7 +14,7 @@ export function documentKind(pages:string[]):DocumentKind{
 }
 export const kindLabel:Record<DocumentKind,string>={cv:'CV',roster:'Liste nominative',administrative:'Document administratif',ticket:'Billet ou réservation',email:'Courriel',finance:'Document financier',unknown:'Type indéterminé'};
 export function contextualDetections(pages:string[],kind:DocumentKind):LocalDetection[]{
- const result:LocalDetection[]=universalDetections(pages);
+ const result:LocalDetection[]=[...universalDetections(pages),...(kind==='cv'?cvHeaderDetections(pages):[])];
  const month=String.raw`(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)`;
  const day=String.raw`(?:0?[1-9]|[12]\d|3[01])(?:er)?`;
  const date=new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${day}\s+(?:au|à|et|[-–])\s+)?${day}\s+${month}(?:\s+(?:19|20)\d{2})?(?![\p{L}\p{N}])`,'giu');

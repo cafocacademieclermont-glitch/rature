@@ -144,3 +144,14 @@ test('socle universel : billets, courriels, lettres et budgets fictifs',()=>{
  expect(documentKind(['Billet\nTitulaire : Alix Fictor'])).toBe('ticket');
  expect(documentKind(['Budget prévisionnel'])).toBe('finance');
 });
+
+test('adresses, dates abrégées et identité en tête de CV fictif',()=>{
+ const cv=['CV\nZéphyr\nContact : zephyr@example.invalid\n12 rue des Nuages\n12345 Valdorine\n5 janv. 2031\n02/03/2031'];
+ const found=contextualDetections(cv,documentKind(cv));
+ for(const [text,type] of [['Zéphyr','PER'],['12 rue des Nuages','ADDRESS'],['12345 Valdorine','ADDRESS'],['5 janv. 2031','DATE'],['02/03/2031','DATE']]){
+  expect(found).toContainEqual({text,type});
+  expect(masker(found.map(e=>e.text))(cv[0])).not.toContain(text);
+ }
+ expect(contextualDetections(['CV\nIngénieur logiciel\nContact : test@example.invalid'],'cv').some(e=>e.text==='Ingénieur logiciel')).toBe(false);
+ expect(universalDetections(['Budget\nTotal : 1200 EUR\nDurée : 3 jours'])).toEqual([]);
+});
