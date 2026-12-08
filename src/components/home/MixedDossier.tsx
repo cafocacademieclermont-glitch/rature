@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { readSource, exportDossier, type Source } from '@/lib/dossier/sources.ts';
 import WorkerUrl from '@/workers/nerWorker.ts?worker&url';
 import { categoryLabel, defaultMask, type Profile } from '@/lib/dossier/profiles.ts';
+import { localDetections, ambiguousTerm } from '@/lib/dossier/localDetection.ts';
 import { completeDetectedWords } from '@/lib/dossier/terms.ts';
 import { joinPagesForNer } from '@/models/utils.ts';
 import type { GroupedEntity } from '@/types/index.ts';
@@ -57,6 +58,7 @@ export function MixedDossier() {
       const found=new Map<string,Set<string>>();
       for(const [i,s] of prepared.entries()){
         setStatus(`Analyse ${i+1}/${prepared.length}`);
+        for(const e of [...localDetections(s.text),...(s.local??[])]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
         // Group text into bounded chunks to avoid huge per-cell page lists.
         const chunks:string[][]=[];let chunk:string[]=[];let size=0;
         for(const t of s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)).filter(t=>t.trim())){if(size+t.length>6000 && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
@@ -122,7 +124,7 @@ export function MixedDossier() {
           return <div key={label} className="flex flex-wrap items-center gap-2"><span className="flex-1">{label} ({count}/{members.length})</span><button type="button" disabled={busy} onClick={()=>{setExcluded(old=>old.filter(t=>!members.includes(t)));setReview(false);}}>Masquer {label}</button><button type="button" disabled={busy} onClick={()=>{setExcluded(old=>[...new Set([...old,...members])]);setReview(false);}}>Conserver {label}</button></div>;
         })}
       </div>
-      <div className="max-h-64 overflow-auto">{terms.map(t=><label key={t} className="block break-all"><input type="checkbox" disabled={busy} checked={!excluded.includes(t)} onChange={e=>{setReview(false);setExcluded(old=>e.target.checked?old.filter(x=>x!==t):[...old,t]);}}/> {t} <span className="text-xs text-fg-muted">({(categories[t]??['MANUAL']).map(categoryLabel).join(', ')})</span></label>)}</div>
+      <div className="max-h-64 overflow-auto">{terms.map(t=><label key={t} className="block break-all"><input type="checkbox" disabled={busy} checked={!excluded.includes(t)} onChange={e=>{setReview(false);setExcluded(old=>e.target.checked?old.filter(x=>x!==t):[...old,t]);}}/> {t} <span className="text-xs text-fg-muted">({(categories[t]??['MANUAL']).map(categoryLabel).join(', ')}){ambiguousTerm(t,categories[t]??[])?' — détection courte à vérifier':''}</span></label>)}</div>
       <label>Ajouter une information oubliée <input className="border rounded p-2" value={manual} disabled={busy} onChange={e=>setManual(e.target.value)}/></label>
       <button type="button" disabled={busy||manual.trim().length<2} onClick={()=>{setTerms(old=>[...new Set([...old,manual.trim()])].sort());setCategories(old=>({...old,[manual.trim()]:[...new Set([...(old[manual.trim()]??[]),'MANUAL'])]}));setExcluded(old=>old.filter(x=>x!==manual.trim()));setManual('');setReview(false);}}>Ajouter</button>
       <details><summary>Consulter les textes extraits avant export</summary>{sources.map((s,i)=><details key={`${s.path}-${i}`}><summary>{s.path}</summary><pre className="whitespace-pre-wrap max-h-64 overflow-auto">{s.text.join('\n')}</pre></details>)}</details>
