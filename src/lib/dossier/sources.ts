@@ -1,6 +1,6 @@
 import { safePath, writeZip, type ZipEntry } from './zip.ts';
+import { termPattern } from './terms.ts';
 import { readOffice } from './office.ts';
-import type { GroupedEntity } from '@/types/index.ts';
 const encoder = new TextEncoder();
 // Mandatory independent of NER, including scheme-less profile URLs and short links.
 export function socialUrls(text:string):string[]{
@@ -10,8 +10,7 @@ function mandatoryMask(text:string){for(const url of socialUrls(text))text=text.
 
 export type Source = { path: string; text: string[]; export: (terms: string[]) => Promise<Uint8Array> };
 export function masker(terms: string[]) {
-  const pattern = [...new Set(terms.map(s=>s.trim()).filter(s=>s.length>1))].sort((a,b)=>b.length-a.length).map(s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'\\s+')).join('|');
-  const regex=pattern?new RegExp(pattern,'giu'):null;
+  const regex=termPattern(terms);
   return (s:string)=>{const safe=mandatoryMask(s);return regex?safe.replace(regex,'[MASQUÉ]'):safe;};
 }
 export async function readSource(file: File): Promise<Source> {
@@ -35,10 +34,38 @@ export async function readSource(file: File): Promise<Source> {
     }
   }finally{pdf.destroy();}
   return {path,text:pages,export:async terms=>{
-    const {redactPDFDocument}=await import('@/lib/pdf/redactPDF.ts');
-    const entities:GroupedEntity[]=[...new Set([...terms,...pages.flatMap(socialUrls)])].map((text,i)=>({id:String(i),text,type:'MANUAL',score:1,page:1,start:0,end:text.length,included:true}));
-    const output=await redactPDFDocument(file,entities);
+    const output=PDFDocument.openDocument(new Uint8Array(await file.arrayBuffer()),'application/pdf') as import('mupdf').PDFDocument;
     try {
+      for(let i=0;i<output.countPages();i++){
+        const page=output.loadPage(i);
+        try{
+          const st=page.toStructuredText('preserve-whitespace');
+          try{
+            const pattern=termPattern(terms);
+            let line='';
+            let quads:import('mupdf').Quad[]=[];
+            st.walk({
+              beginLine(){line='';quads=[];},
+              onChar(c,_origin,_font,_size,quad){line+=c;for(let j=0;j<c.length;j++)quads.push(quad);},
+              endLine(){
+                const spans=[...(pattern?line.matchAll(pattern):[])].map(m=>({start:m.index??0,length:m[0].length}));
+                for(const url of socialUrls(line)){
+                  let pos=line.indexOf(url);
+                  while(pos>=0){spans.push({start:pos,length:url.length});pos=line.indexOf(url,pos+url.length);}
+                }
+                for(const {start,length} of spans){
+                  const selected=quads.slice(start,start+length);
+                  if(selected.length){
+                    const annotation=page.createAnnotation('Redact');
+                    annotation.setQuadPoints(selected);
+                  }
+                }
+              }
+            });
+          }finally{st.destroy();}
+          page.applyRedactions(true,PDFPage.REDACT_IMAGE_NONE);
+        }finally{page.destroy();}
+      }
       // Fail closed if any selected term is still extractable after caviardage.
       const mask=masker(terms);
       for(let i=0;i<output.countPages();i++){

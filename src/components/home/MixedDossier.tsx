@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { readSource, exportDossier, type Source } from '@/lib/dossier/sources.ts';
 import WorkerUrl from '@/workers/nerWorker.ts?worker&url';
 import { categoryLabel, defaultMask, type Profile } from '@/lib/dossier/profiles.ts';
+import { completeDetectedWords } from '@/lib/dossier/terms.ts';
 import { joinPagesForNer } from '@/models/utils.ts';
 import type { GroupedEntity } from '@/types/index.ts';
 
@@ -57,17 +58,17 @@ export function MixedDossier() {
       for(const [i,s] of prepared.entries()){
         setStatus(`Analyse ${i+1}/${prepared.length}`);
         // Group text into bounded chunks to avoid huge per-cell page lists.
-        const chunks:string[]=[];let chunk='';
-        for(const t of s.text){if(chunk.length+t.length>6000 && chunk){chunks.push(chunk);chunk='';}chunk+=(chunk?'\n':'')+t;}
-        if(chunk)chunks.push(chunk);
-        for(const text of chunks){
+        const chunks:string[][]=[];let chunk:string[]=[];let size=0;
+        for(const t of s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)).filter(t=>t.trim())){if(size+t.length>6000 && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
+        if(chunk.length)chunks.push(chunk);
+        for(const lines of chunks){
           const entities=await new Promise<GroupedEntity[]>((resolve,reject)=>{
             const jobId=crypto.randomUUID();
             active.onerror=()=>reject(new Error('Erreur du moteur IA'));
             active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result')resolve(e.data.entities);if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
-            active.postMessage({type:'process',jobId,text:joinPagesForNer([text])});
+            active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
           });
-          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const term=e.text.trim();const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
+          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
         }
       }
       const groups=Object.fromEntries([...found].map(([term,types])=>[term,[...types]]));
