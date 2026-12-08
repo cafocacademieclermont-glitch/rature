@@ -125,3 +125,22 @@ test('dates rédigées en français dans les documents mixtes',()=>{
  expect(contextualDetections(['mai prochain, 3 jours, 12 agents'],'unknown')).toEqual([]);
  expect(contextualDetections(['Report du 7 au 9\n octobre 2031'],'administrative')).toContainEqual({text:'octobre 2031',type:'DATE'});
 });
+
+import {universalDetections} from '../src/lib/dossier/universal.ts';
+test('socle universel : billets, courriels, lettres et budgets fictifs',()=>{
+ const samples=[
+ ['Billet\nTitulaire du billet : Alix Fictor\nNuméro de billet : TEST-12345','Alix Fictor','PER'],
+ ['De : Alix Fictor <alix@example.invalid>\nÀ : test@example.invalid','Alix Fictor','PER'],
+ ['Lettre\nSignataire\nAlix Fictor','Alix Fictor','PER'],
+ ['Budget\nSIRET : 00000000000000\nTotal : 1200 EUR','00000000000000','REFERENCE'],
+ ['Texte inconnu\nalix@example.invalid','alix@example.invalid','EMAIL']
+ ];
+ for(const [s,value,type] of samples){
+  const found=contextualDetections([s],documentKind([s]));
+  expect(found).toContainEqual({text:value,type});
+  expect(masker(found.map(e=>e.text))(s)).not.toContain(value);
+ }
+ expect(universalDetections(['Budget\nTotal : 1200 EUR'])).toEqual([]);
+ expect(documentKind(['Billet\nTitulaire : Alix Fictor'])).toBe('ticket');
+ expect(documentKind(['Budget prévisionnel'])).toBe('finance');
+});
