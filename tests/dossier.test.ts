@@ -144,3 +144,28 @@ test('socle universel : billets, courriels, lettres et budgets fictifs',()=>{
  expect(documentKind(['Billet\nTitulaire : Alix Fictor'])).toBe('ticket');
  expect(documentKind(['Budget prévisionnel'])).toBe('finance');
 });
+
+test('adresses, dates abrégées et identité en tête de CV fictif',()=>{
+ const cv=['CV\nZéphyr\nContact : zephyr@example.invalid\n12 rue des Nuages\n12345 Valdorine\n5 janv. 2031\n02/03/2031'];
+ const found=contextualDetections(cv,documentKind(cv));
+ for(const [text,type] of [['Zéphyr','PER'],['12 rue des Nuages','ADDRESS'],['12345 Valdorine','ADDRESS'],['5 janv. 2031','DATE'],['02/03/2031','DATE']]){
+  expect(found).toContainEqual({text,type});
+  expect(masker(found.map(e=>e.text))(cv[0])).not.toContain(text);
+ }
+ expect(contextualDetections(['CV\nIngénieur logiciel\nContact : test@example.invalid'],'cv').some(e=>e.text==='Ingénieur logiciel')).toBe(false);
+ expect(universalDetections(['Budget\nTotal : 1200 EUR\nDurée : 3 jours'])).toEqual([]);
+});
+
+import {directoryDetections} from '../src/lib/dossier/directory.ts';
+test('organigramme fictif : blocs spatiaux et fonctions conservées',()=>{
+ const line=(text:string,x:number,y:number,right=x+100)=>({text,x,y,right});
+ const pages=[[line('ORGANIGRAMME',200,10),line('Alix Fictor',20,100),line('Responsable technique',20,125),line('Lina Vallorin',300,100),line('Directrice',300,125),line('Service Financier',300,200)]];
+ const found=directoryDetections(pages);
+ expect(found).toContainEqual({text:'Alix Fictor',type:'PER'});
+ expect(found).toContainEqual({text:'Lina Vallorin',type:'PER'});
+ expect(found.some(e=>e.text==='Directrice'||e.text==='Service Financier')).toBe(false);
+ expect(directoryDetections([pages[0].slice(1)])).toEqual([]);
+ const sample=['Annuaire\nAlix Fictor\nResponsable technique'];
+ expect(documentKind(sample)).toBe('directory');
+ expect(contextualDetections(sample,'directory')).toContainEqual({text:'Alix Fictor',type:'PER'});
+});

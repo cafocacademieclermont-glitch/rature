@@ -10,6 +10,10 @@ export function universalDetections(pages:string[]):LocalDetection[]{
   for(const m of page.matchAll(/(?<![A-Z0-9])[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}(?![A-Z0-9])/gu)){
    const v=m[0].replace(/ /g,'');if(v.length>=15&&v.length<=34&&/\d{4}/.test(v))add(m[0],'BANK_ACCOUNT');
   }
+  for(const m of page.matchAll(/(?<![\p{L}\p{N}])\d{1,4}(?:\s*(?:bis|ter))?[ \t]+(?:rue|avenue|boulevard|allée|impasse|chemin|place|route|quai|passage)[ \t]+[^\r\n,;]{2,100}/giu))add(m[0],'ADDRESS');
+  for(const m of page.matchAll(/^\s*\d{5}[ \t]+[\p{L}\p{M}][\p{L}\p{M} '’‑-]{1,70}[ \t]*$/gmu))add(m[0],'ADDRESS');
+  for(const m of page.matchAll(/(?<![\p{L}\p{N}])(?:0?[1-9]|[12]\d|3[01])([/.-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}(?![\p{L}\p{N}])/gu))add(m[0],'DATE');
+  for(const m of page.matchAll(/(?<![\p{L}\p{N}])(?:0?[1-9]|[12]\d|3[01])\s+(?:janv|févr|fevr|avr|juil|sept|oct|nov|déc|dec)\.?\s+(?:19|20)\d{2}(?![\p{L}\p{N}])/giu))add(m[0],'DATE');
   const lines=page.split(/\r?\n/u);
   for(let i=0;i<lines.length;i++){
    const line=lines[i].trim();
@@ -30,3 +34,14 @@ export function universalDetections(pages:string[]):LocalDetection[]{
  }
  return found;
 }
+// Only use header evidence in CVs; do not treat arbitrary first lines as names.
+export function cvHeaderDetections(pages:string[]):LocalDetection[]{
+ const lines=(pages[0]??'').split(/\r?\n/u).map(s=>s.trim()).filter(Boolean).slice(0,8);
+ const title=/^(?:cv|curriculum vitae|profil|compétences|formation|expérience(?:s)?(?: professionnelle(?:s)?)?|contact|langues|objectif|résumé|parcours professionnel)$/iu;
+ const job=/\b(?:formateur|formatrice|ingénieur|ingénieure|technicien|technicienne|assistant|assistante|directeur|directrice|développeur|développeuse|consultant|consultante|responsable|chef|agent|étudiant|étudiante|commercial|comptable|enseignant|enseignante)\b/iu;
+ const candidate=lines.find(s=>!title.test(s));
+ if(!candidate||job.test(candidate)||!/^\p{Lu}[\p{L}\p{M}'’‑-]*(?:[ \t]+[\p{L}\p{M}'’‑-]+){0,4}$/u.test(candidate)||candidate.length<2)return [];
+ const contact=lines.some(s=>/@|\b(?:tél(?:éphone)?|adresse|contact)\b|\+?\d[\d .-]{7,}/iu.test(s));
+ return contact?[{text:candidate,type:'PER'}]:[];
+}
+
