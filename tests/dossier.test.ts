@@ -181,3 +181,20 @@ test('organigramme : préserver les libellés génériques sans exclure les homo
  expect(directoryExportTooEmpty(pages.join('\n'),'Mis à jour le')).toBe(true);
  expect(directoryExportTooEmpty(pages.join('\n'),'Organigramme\nDirection générale\nService financier\nDirectrice')).toBe(false);
 });
+
+import {decodeCsv} from '../src/lib/dossier/csv.ts';
+test('CSV : UTF-8, Latin-1/Windows-1252, UTF-16 LE et BE',()=>{
+ const value='Nom;Ville\r\nÉloi;Lyon';
+ expect(decodeCsv(enc.encode(value))).toBe(value);
+ expect(decodeCsv(enc.encode('\uFEFF'+value))).toBe(value);
+ expect(decodeCsv(Uint8Array.from([...value].map(c=>c.charCodeAt(0))))).toBe(value);
+ for(const le of [true,false]){
+  const bytes=new Uint8Array(2+value.length*2);const view=new DataView(bytes.buffer);
+  view.setUint16(0,0xfeff,le);
+  for(let i=0;i<value.length;i++)view.setUint16(2+i*2,value.charCodeAt(i),le);
+  expect(decodeCsv(bytes)).toBe(value);
+  expect(decodeCsv(bytes.slice(2))).toBe(value);
+ }
+ expect(()=>decodeCsv(enc.encode(' ; \r\n'))).toThrow('sans texte exploitable');
+ expect(()=>decodeCsv(Uint8Array.of(1,2,3,65))).toThrow();
+});

@@ -50,7 +50,7 @@ export function MixedDossier() {
       const failures=new Map<File,string>();const successes=new Set<File>();
       for(const [i,f] of files.entries()){
         setStatus(`Lecture ${i+1}/${files.length}`);
-        try{prepared.push(await readSource(f));successes.add(f);}catch(e){failures.set(f,e instanceof Error&&/sans texte exploitable/i.test(e.message)?'Sans texte exploitable':e instanceof Error&&/CSV UTF-8/.test(e.message)?'Encodage non pris en charge — CSV UTF-8 requis':'Lecture impossible : fichier endommagé, protégé ou format non pris en charge.');}
+        try{prepared.push(await readSource(f));successes.add(f);}catch(e){failures.set(f,e instanceof Error&&/sans texte exploitable/i.test(e.message)?'Sans texte exploitable':e instanceof Error&&/CSV.*encodage/i.test(e.message)?'Encodage non pris en charge':'Lecture impossible : fichier endommagé, protégé ou format non pris en charge.');}
       }
       setUnreadable(failures);setReadable(successes);
       if(failures.size){setError(`${failures.size} fichier(s) illisible(s) : retirez les fichiers signalés en rouge avant de relancer l’analyse. Aucun export autorisé.`);setStatus('');return;}
@@ -110,7 +110,7 @@ export function MixedDossier() {
   }
   return <section className="rounded-xl border border-border-theme bg-card p-6 flex flex-col gap-4">
     <h2 className="text-2xl font-semibold">Dossier multi-format — expérimental</h2>
-    <p>PDF, Word DOCX, Excel XLSX et CSV UTF-8. Téléchargement individuel des fichiers indépendants, ou export ZIP avec sous-répertoires. Les fichiers Office sont reconstruits : titres et gras simples, nombres et booléens Excel et certaines formules arithmétiques sont conservés. Les mises en forme complexes, images, objets incorporés et autres formules ne sont pas conservés.</p>
+    <p>PDF, Word DOCX, Excel XLSX et CSV UTF-8, Windows-1252, Latin-1 et UTF-16. Téléchargement individuel des fichiers indépendants, ou export ZIP avec sous-répertoires. Les fichiers Office sont reconstruits : titres et gras simples, nombres et booléens Excel et certaines formules arithmétiques sont conservés. Les mises en forme complexes, images, objets incorporés et autres formules ne sont pas conservés.</p>
     <p className="text-sm text-fg-muted">Les PDF scannés ne sont pas acceptés. Toutes les images matricielles (photos, signatures numérisées, logos, captures d’écran) sont supprimées à l’export. Les URL de réseaux sociaux reconnues et les liens cliquables PDF sont supprimés automatiquement. Les dessins vectoriels, le texte et les données indirectement identifiantes doivent être vérifiés séparément. Ne pas utiliser sur des données réelles avant validation.</p>
     <fieldset className="border rounded p-3 space-y-2" disabled={busy}>
       <legend className="font-semibold">Profil de traitement</legend>

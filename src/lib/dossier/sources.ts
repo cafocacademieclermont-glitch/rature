@@ -1,3 +1,4 @@
+import { decodeCsv } from './csv.ts';
 import { safePath, writeZip, type ZipEntry } from './zip.ts';
 import { directoryDetections, directoryHeading, directoryExportTooEmpty } from './directory.ts';
 import { rosterDetections, professionalLines, type PositionedLine } from './roster.ts';
@@ -24,9 +25,8 @@ export async function readSource(file: File): Promise<Source> {
     return {path,text:office.text,export:async terms=>office.export(masker(terms))};
   }
   if(/\.csv$/i.test(file.name)){
-    let text:string;try{text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());}catch{throw new Error('CSV UTF-8 requis : encodage non reconnu');}
-    if(!text.trim()||text.includes('\u0000'))throw new Error('CSV sans texte exploitable');
-    return {path,text:text.split(/\r?\n/),export:async terms=>encoder.encode(masker(terms)(text))};
+    const text=decodeCsv(new Uint8Array(await file.arrayBuffer()));
+    return {path,text:text.split(/\r?\n/),export:async terms=>encoder.encode('\uFEFF'+masker(terms)(text))};
   }
   if(!/\.pdf$/i.test(file.name)) throw new Error('Format non accepté');
   const {PDFDocument,PDFPage,Device,Matrix}=await import('mupdf');
