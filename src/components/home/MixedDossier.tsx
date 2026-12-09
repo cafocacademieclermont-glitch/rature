@@ -1,3 +1,4 @@
+import { directoryStructuralCandidate } from '@/lib/dossier/directory.ts';
 import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { readSource, exportDossier, type Source } from '@/lib/dossier/sources.ts';
 import WorkerUrl from '@/workers/nerWorker.ts?worker&url';
@@ -75,7 +76,7 @@ export function MixedDossier() {
             active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result')resolve(e.data.entities);if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
             active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
           });
-          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&confirmedProfessionalCandidate(term,s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)),s.professional??[]))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
+          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE','PER','NOM_PERSONNE','PRENOM_PERSONNE'].includes(e.type)&&directoryStructuralCandidate(term,s.text))continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&confirmedProfessionalCandidate(term,s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)),s.professional??[]))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
         }
       }
       // Retain a candidate if it also occurs outside the confirmed grammatical context.

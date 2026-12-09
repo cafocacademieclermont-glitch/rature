@@ -169,3 +169,15 @@ test('organigramme fictif : blocs spatiaux et fonctions conservées',()=>{
  expect(documentKind(sample)).toBe('directory');
  expect(contextualDetections(sample,'directory')).toContainEqual({text:'Alix Fictor',type:'PER'});
 });
+
+import {directoryStructuralCandidate,directoryExportTooEmpty} from '../src/lib/dossier/directory.ts';
+test('organigramme : préserver les libellés génériques sans exclure les homonymes',()=>{
+ const pages=['Organigramme\nDirection générale\nService financier\nAlix Fictor\nDirectrice'];
+ expect(directoryStructuralCandidate('Directrice',pages)).toBe(true);
+ expect(directoryStructuralCandidate('Service financier',pages)).toBe(true);
+ expect(directoryStructuralCandidate('Alix Fictor',pages)).toBe(false);
+ expect(directoryStructuralCandidate('Directrice',[...pages,'Madame Directrice'])).toBe(false);
+ expect(directoryStructuralCandidate('Directrice',['Directrice'])).toBe(false);
+ expect(directoryExportTooEmpty(pages.join('\n'),'Mis à jour le')).toBe(true);
+ expect(directoryExportTooEmpty(pages.join('\n'),'Organigramme\nDirection générale\nService financier\nDirectrice')).toBe(false);
+});
