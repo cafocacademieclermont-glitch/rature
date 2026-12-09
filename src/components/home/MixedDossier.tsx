@@ -12,6 +12,8 @@ import type { GroupedEntity } from '@/types/index.ts';
 
 export function MixedDossier() {
   const [files,setFiles]=useState<File[]>([]);
+  const [unreadable,setUnreadable]=useState<Map<File,string>>(new Map());
+  const [readable,setReadable]=useState<Set<File>>(new Set());
   const [folderImport,setFolderImport]=useState(false);
   const [sources,setSources]=useState<Source[]>([]);
   const [terms,setTerms]=useState<string[]>([]);
@@ -35,7 +37,7 @@ export function MixedDossier() {
     const accepted=all.filter(f=>/\.(pdf|docx|xlsx|csv)$/i.test(f.name));
     if(!all.length)return;
     resetAnalysis();
-    if(folder)setFolderImport(true);
+    if(folder){setFolderImport(true);setUnreadable(new Map());setReadable(new Set());}
     setFiles(old=>folder?accepted:[...old,...accepted]);
     setError(all.length!==accepted.length?'Des formats non pris en charge ont été exclus. Ils ne seront pas exportés.':'');
     e.target.value='';
@@ -45,10 +47,13 @@ export function MixedDossier() {
     let w:Worker|null=null;
     try{
       const prepared:Source[]=[];
+      const failures=new Map<File,string>();const successes=new Set<File>();
       for(const [i,f] of files.entries()){
         setStatus(`Lecture ${i+1}/${files.length}`);
-        prepared.push(await readSource(f));
+        try{prepared.push(await readSource(f));successes.add(f);}catch(e){failures.set(f,e instanceof Error&&/OCR nécessaire|CSV UTF-8|sans texte exploitable/.test(e.message)?e.message:'Lecture impossible : fichier endommagé, protégé ou format non pris en charge.');}
       }
+      setUnreadable(failures);setReadable(successes);
+      if(failures.size){setError(`${failures.size} fichier(s) illisible(s) : retirez les fichiers signalés en rouge avant de relancer l’analyse. Aucun export autorisé.`);setStatus('');return;}
       setStatus('Chargement du modèle français');
       const active=new Worker(WorkerUrl,{type:'module'});w=active;worker.current=active;
       await new Promise<void>((resolve,reject)=>{
@@ -119,10 +124,11 @@ export function MixedDossier() {
     </div>
     <div className="flex items-center justify-between gap-2">
       <span>{files.length} fichier(s) sélectionné(s)</span>
-      <button type="button" className="underline" disabled={busy||!files.length} onClick={()=>{setFiles([]);setFolderImport(false);resetAnalysis();}}>Vider la sélection</button>
+      <button type="button" className="underline" disabled={busy||!files.length} onClick={()=>{setFiles([]);setFolderImport(false);setUnreadable(new Map());setReadable(new Set());resetAnalysis();}}>Vider la sélection</button>
     </div>
-    <ul aria-label="Fichiers sélectionnés" className="max-h-48 overflow-auto text-sm">{files.map((f,i)=><li key={i} className="flex items-center justify-between gap-2 py-1"><span className="break-all">{f.webkitRelativePath||f.name}</span><button type="button" className="underline shrink-0" aria-label={`Retirer ${f.webkitRelativePath||f.name}`} disabled={busy} onClick={()=>{setFiles(old=>old.filter((_,index)=>index!==i));resetAnalysis();}}>Retirer</button></li>)}</ul>
-    <button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!files.length} onClick={()=>void analyse()}>Analyser les {files.length} fichiers</button>
+    <ul aria-label="Fichiers sélectionnés" className="max-h-48 overflow-auto text-sm">{files.map((f,i)=><li key={i} className="flex items-center justify-between gap-2 py-1"><span className="break-all">{f.webkitRelativePath||f.name}{unreadable.has(f)?<strong role="alert" className="block text-red-600">ILLISIBLE — {unreadable.get(f)} — À RETIRER</strong>:readable.has(f)?<span className="block text-green-700">Lisible</span>:null}</span><button type="button" className="underline shrink-0" aria-label={`Retirer ${f.webkitRelativePath||f.name}`} disabled={busy} onClick={()=>{setFiles(old=>old.filter((_,index)=>index!==i));setUnreadable(old=>{const next=new Map(old);next.delete(f);return next;});setReadable(old=>{const next=new Set(old);next.delete(f);return next;});resetAnalysis();}}>Retirer</button></li>)}</ul>
+    {unreadable.size>0&&<button type="button" className="border border-red-600 text-red-600 rounded p-2" disabled={busy} onClick={()=>{setFiles(old=>old.filter(f=>!unreadable.has(f)));setUnreadable(new Map());resetAnalysis();}}>Retirer tous les fichiers illisibles ({unreadable.size})</button>}
+    <button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!files.length||unreadable.size>0} onClick={()=>void analyse()}>Analyser les {files.length} fichiers</button>
     {status&&<p role="status">{status}</p>}{error&&<p role="alert" className="text-red-600">{error}</p>}
     {sources.length>0&&<div className="flex flex-col gap-3">
       <h3 className="font-semibold">Informations à masquer dans tout le dossier</h3>

@@ -20,10 +20,12 @@ export async function readSource(file: File): Promise<Source> {
   const path=safePath(file.webkitRelativePath||file.name);
   if(/\.(docx|xlsx)$/i.test(file.name)){
     const office=await readOffice(file);
+    if(!office.text.some(t=>t.trim()))throw new Error('Document sans texte exploitable');
     return {path,text:office.text,export:async terms=>office.export(masker(terms))};
   }
   if(/\.csv$/i.test(file.name)){
-    const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+    let text:string;try{text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());}catch{throw new Error('CSV UTF-8 requis : encodage non reconnu');}
+    if(!text.trim()||text.includes('\u0000'))throw new Error('CSV sans texte exploitable');
     return {path,text:text.split(/\r?\n/),export:async terms=>encoder.encode(masker(terms)(text))};
   }
   if(!/\.pdf$/i.test(file.name)) throw new Error('Format non accepté');
