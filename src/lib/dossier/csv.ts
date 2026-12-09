@@ -15,6 +15,6 @@ export function decodeCsv(bytes:Uint8Array):string{
   }
  }catch{throw new Error('CSV : encodage non pris en charge');}
  if(!text.trim()||!/[\p{L}\p{N}]/u.test(text))throw new Error('CSV sans texte exploitable');
- if(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\ufffd]/u.test(text))throw new Error('CSV : encodage non pris en charge');
+ if([...text].some(c=>{const n=c.charCodeAt(0);return (n<32&&n!==9&&n!==10&&n!==13)||(n>=127&&n<=159)||n===65533;}))throw new Error('CSV : encodage non pris en charge');
  return text;
 }
