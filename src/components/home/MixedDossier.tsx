@@ -45,6 +45,9 @@ export function MixedDossier() {
   async function analyse(){
     setBusy(true);setError('');setSources([]);setTerms([]);setCategories({});setExcluded([]);setReview(false);
     let w:Worker|null=null;
+    let currentFile:File|undefined;
+    let timer:ReturnType<typeof setTimeout>|undefined;
+    const deadline=(reject:(reason:Error)=>void,ms:number)=>{clearTimeout(timer);timer=setTimeout(()=>reject(new Error('Délai maximal dépassé')),ms);};
     try{
       const prepared:Source[]=[];
       const failures=new Map<File,string>();const successes=new Set<File>();
@@ -57,10 +60,11 @@ export function MixedDossier() {
       setStatus('Chargement du modèle français');
       const active=new Worker(WorkerUrl,{type:'module'});w=active;worker.current=active;
       await new Promise<void>((resolve,reject)=>{
+        deadline(reject,300000);
         active.onerror=()=>reject(new Error('Erreur du moteur IA'));
         active.onmessage=e=>{
           if(e.data.type==='ready')active.postMessage({type:'init',model:'camembertNerPii',preferredBackend:'wasm'});
-          if(e.data.type==='initialized')resolve();
+          if(e.data.type==='initialized'){clearTimeout(timer);resolve();}
           if(e.data.type==='error')reject(new Error('Modèle indisponible'));
           if(e.data.type==='download_progress')setStatus(`Chargement du modèle : ${e.data.percent}%`);
         };
@@ -68,7 +72,8 @@ export function MixedDossier() {
       const found=new Map<string,Set<string>>();
       const grammaticalCandidates=new Set<string>();
       for(const [i,s] of prepared.entries()){
-        setStatus(`Analyse ${i+1}/${prepared.length}`);
+        currentFile=files[i];
+        setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path}`);
         for(const e of [...localDetections(s.text),...(s.local??[]),...contextualDetections(s.text,documentKind(s.text))]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
         // Group text into bounded chunks to avoid huge per-cell page lists.
         const chunks:string[][]=[];let chunk:string[]=[];let size=0;
@@ -78,7 +83,7 @@ export function MixedDossier() {
           const entities=await new Promise<GroupedEntity[]>((resolve,reject)=>{
             const jobId=crypto.randomUUID();
             active.onerror=()=>reject(new Error('Erreur du moteur IA'));
-            active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result')resolve(e.data.entities);if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
+            active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result'){clearTimeout(timer);resolve(e.data.entities);}if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
             active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
           });
           for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE','PER','NOM_PERSONNE','PRENOM_PERSONNE'].includes(e.type)&&directoryStructuralCandidate(term,s.text))continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&confirmedProfessionalCandidate(term,s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)),s.professional??[]))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
@@ -89,8 +94,8 @@ export function MixedDossier() {
       for(const [term,types] of [...found])if([...types].some(t=>['VILLE','LOC','STATE','COUNTRY'].includes(t))){for(const variant of locationVariants(prepared.flatMap(s=>s.text),term)){const existing=found.get(variant)??new Set<string>();for(const type of types)existing.add(type);found.set(variant,existing);}}
       const groups=Object.fromEntries([...found].map(([term,types])=>[term,[...types]]));
       setCategories(groups);setSources(prepared);setTerms([...found.keys()].sort());setExcluded([...found].filter(([,types])=>!defaultMask(profile,[...types])).map(([term])=>term));setStatus('Analyse terminée : vérifiez les données avant export.');
-    }catch{setError('Analyse impossible : document illisible, PDF scanné, format non pris en charge ou modèle indisponible. Aucun export partiel.');setStatus('');}
-    finally{w?.terminate();worker.current=null;setBusy(false);}
+    }catch(e){if(currentFile){const failed=currentFile;setUnreadable(old=>new Map(old).set(failed,e instanceof Error&&e.message==='Délai maximal dépassé'?'Analyse bloquée — délai maximal dépassé':'Échec de l’analyse IA'));setError(`Analyse interrompue : ${failed.webkitRelativePath||failed.name}. Retirez le fichier signalé ou videz la sélection pour réessayer. Aucun export partiel.`);}else setError('Moteur IA indisponible ou délai de chargement dépassé. Aucun export partiel. Réessayez.');setStatus('');}
+    finally{clearTimeout(timer);w?.terminate();worker.current=null;setBusy(false);}
   }
   async function download(index?:number){
     const direct=index!==undefined;
