@@ -73,15 +73,19 @@ export function MixedDossier() {
       const grammaticalCandidates=new Set<string>();
       for(const [i,s] of prepared.entries()){
         currentFile=files[i];
+        const fileDeadline=Date.now()+600000;
         setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path}`);
         for(const e of [...localDetections(s.text),...(s.local??[]),...contextualDetections(s.text,documentKind(s.text))]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
         // Group text into bounded chunks to avoid huge per-cell page lists.
         const chunks:string[][]=[];let chunk:string[]=[];let size=0;
-        for(const t of s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)).filter(t=>t.trim())){if(size+t.length>6000 && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
+        for(const t of s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)).filter(t=>t.trim())){if((size+t.length>6000||chunk.length>=64) && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
         if(chunk.length)chunks.push(chunk);
-        for(const lines of chunks){
+        for(const [chunkIndex,lines] of chunks.entries()){
+          setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path} — bloc ${chunkIndex+1}/${chunks.length}`);
+          if(Date.now()>=fileDeadline)throw new Error('Délai maximal dépassé');
           const entities=await new Promise<GroupedEntity[]>((resolve,reject)=>{
             const jobId=crypto.randomUUID();
+            deadline(reject,Math.min(120000,Math.max(1,fileDeadline-Date.now())));
             active.onerror=()=>reject(new Error('Erreur du moteur IA'));
             active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result'){clearTimeout(timer);resolve(e.data.entities);}if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
             active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
