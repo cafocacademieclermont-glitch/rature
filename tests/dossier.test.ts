@@ -218,3 +218,6 @@ test('annuaire : nom composé et patronyme en capitales',()=>{expect(directoryNa
 
 import {analysisBlocks} from '../src/lib/dossier/analysisCache.ts';
 test('blocs bornés : aucune ligne non vide perdue, même très longue',()=>{const lines=[...Array.from({length:150},(_,i)=>'Valeur '+i),'x'.repeat(7000),'Fin'];const blocks=analysisBlocks(lines);expect(blocks.flat()).toEqual(lines);expect(blocks.every(b=>b.length<=64)).toBe(true);expect(blocks.every(b=>b.length===1||b.reduce((n,s)=>n+s.length,0)<=6000)).toBe(true);});
+
+import {occurrenceSpans,applySpans} from '../src/lib/dossier/occurrences.ts';
+test('occurrences : offsets distincts et limites de mots',()=>{const line='Fictor et Fictor, Fictorin';const spans=occurrenceSpans(line,['Fictor']);expect(spans).toEqual([{start:0,length:6},{start:10,length:6}]);expect(applySpans(line,spans)).toBe('[MASQUÉ] et [MASQUÉ], Fictorin');});

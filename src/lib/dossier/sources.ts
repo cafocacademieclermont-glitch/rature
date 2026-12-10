@@ -1,3 +1,4 @@
+import { occurrenceSpans } from './occurrences.ts';
 import { csvRows, tableDetections } from './tableContext.ts';
 import { decodeCsv } from './csv.ts';
 import { safePath, writeZip, type ZipEntry } from './zip.ts';
@@ -55,7 +56,7 @@ export async function readSource(file: File): Promise<Source> {
               beginLine(){line='';quads=[];},
               onChar(c,_origin,_font,_size,quad){line+=c;for(let j=0;j<c.length;j++)quads.push(quad);},
               endLine(){
-                const spans=[...(pattern?line.matchAll(pattern):[])].map(m=>({start:m.index??0,length:m[0].length}));
+                const spans=occurrenceSpans(line,pattern);
                 for(const url of socialUrls(line)){
                   let pos=line.indexOf(url);
                   while(pos>=0){spans.push({start:pos,length:url.length});pos=line.indexOf(url,pos+url.length);}

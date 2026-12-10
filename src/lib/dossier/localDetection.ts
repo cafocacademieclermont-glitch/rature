@@ -30,7 +30,7 @@ export function localDetections(pages:string[]):LocalDetection[]{
       }
       for(const m of line.matchAll(/\b(?:chevalier|docteur|professeur|monsieur|madame)\s+((?:de\s+|du\s+|des\s+)?\p{Lu}[\p{Ll}\p{M}]+(?:[-‐‑'’]\p{Lu}[\p{Ll}\p{M}]+)*)/giu)){
         // The title is context; only the following proper name is selected.
-        if(/\p{Lu}/u.test(m[1]))add(m[1],'NOM_PERSONNE');
+        if(/^(?:(?:de|du|des)\s+)?\p{Lu}/u.test(m[1]))add(m[1],'NOM_PERSONNE');
       }
     }
   }
