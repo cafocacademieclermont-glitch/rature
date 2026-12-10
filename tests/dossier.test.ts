@@ -209,3 +209,6 @@ test('cache IA : seuls les blocs identiques et ordonnés sont réutilisés',()=>
 
 import {csvRows,tableDetections} from '../src/lib/dossier/tableContext.ts';
 test('en-têtes nominatifs CSV et cellules citées',()=>{expect(tableDetections(csvRows('Nom;Prénom;Montant\r\nFictif;Alix;42'))).toEqual([{text:'Fictif',type:'NOM_PERSONNE'},{text:'Alix',type:'PRENOM_PERSONNE'}]);expect(csvRows('Nom;Note\nFictif;"a;b"')).toEqual([['Nom','Note'],['Fictif','a;b']]);});
+
+import {skipFormulaNer,progressEstimate} from '../src/lib/dossier/analysisCache.ts';
+test('formules : exclusion IA limitée aux calculs autonomes agrégés',()=>{expect(skipFormulaNer('2+3','5','Total')).toBe(true);expect(skipFormulaNer('A2+B2','5','Total')).toBe(false);expect(skipFormulaNer('2+3','5','Identifiant')).toBe(false);expect(skipFormulaNer('2+3','Fictif','Total')).toBe(false);expect(skipFormulaNer('2+3','123456','Total')).toBe(false);expect(progressEstimate(2,10,20000)).toContain('2 min');});
