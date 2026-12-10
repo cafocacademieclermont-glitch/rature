@@ -1,3 +1,4 @@
+import { csvRows, tableDetections } from './tableContext.ts';
 import { decodeCsv } from './csv.ts';
 import { safePath, writeZip, type ZipEntry } from './zip.ts';
 import { directoryDetections, directoryHeading, directoryExportTooEmpty } from './directory.ts';
@@ -22,11 +23,11 @@ export async function readSource(file: File): Promise<Source> {
   if(/\.(docx|xlsx)$/i.test(file.name)){
     const office=await readOffice(file);
     if(!office.text.some(t=>t.trim()))throw new Error('Document sans texte exploitable');
-    return {path,text:office.text,export:async terms=>office.export(masker(terms))};
+    return {path,text:office.text,local:office.local,export:async terms=>office.export(masker(terms))};
   }
   if(/\.csv$/i.test(file.name)){
     const text=decodeCsv(new Uint8Array(await file.arrayBuffer()));
-    return {path,text:text.split(/\r?\n/),export:async terms=>encoder.encode('\uFEFF'+masker(terms)(text))};
+    return {path,text:text.split(/\r?\n/),local:tableDetections(csvRows(text)),export:async terms=>encoder.encode('\uFEFF'+masker(terms)(text))};
   }
   if(!/\.pdf$/i.test(file.name)) throw new Error('Format non accepté');
   const {PDFDocument,PDFPage,Device,Matrix}=await import('mupdf');

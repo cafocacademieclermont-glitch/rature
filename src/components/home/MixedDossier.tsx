@@ -79,8 +79,9 @@ export function MixedDossier() {
         setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path}`);
         for(const e of [...localDetections(s.text),...(s.local??[]),...contextualDetections(s.text,documentKind(s.text))]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
         // Group text into bounded chunks to avoid huge per-cell page lists.
+        const splitLines=s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u));
         const chunks:string[][]=[];let chunk:string[]=[];let size=0;
-        for(const t of s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)).filter(t=>t.trim())){if((size+t.length>6000||chunk.length>=64) && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
+        for(const t of splitLines.filter(t=>t.trim())){if((size+t.length>6000||chunk.length>=64) && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
         if(chunk.length)chunks.push(chunk);
         for(const [chunkIndex,lines] of chunks.entries()){
           setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path} — bloc ${chunkIndex+1}/${chunks.length}`);
@@ -94,7 +95,7 @@ export function MixedDossier() {
             active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
           });
           if(!cached)blockCache.set(blockKey(lines),entities);
-          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE','PER','NOM_PERSONNE','PRENOM_PERSONNE'].includes(e.type)&&directoryStructuralCandidate(term,s.text))continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&confirmedProfessionalCandidate(term,s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)),s.professional??[]))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
+          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE','PER','NOM_PERSONNE','PRENOM_PERSONNE'].includes(e.type)&&directoryStructuralCandidate(term,s.text))continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&confirmedProfessionalCandidate(term,splitLines,s.professional??[]))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
         }
       }
       // Retain a candidate if it also occurs outside the confirmed grammatical context.

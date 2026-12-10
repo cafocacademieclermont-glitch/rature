@@ -206,3 +206,6 @@ test('cache IA : seuls les blocs identiques et ordonnés sont réutilisés',()=>
  expect(reusableBlock(cache,['Ville','Exemple'])).toBeUndefined();
  expect(reusableBlock(cache,['Exemple','Nom'])).toBeUndefined();
 });
+
+import {csvRows,tableDetections} from '../src/lib/dossier/tableContext.ts';
+test('en-têtes nominatifs CSV et cellules citées',()=>{expect(tableDetections(csvRows('Nom;Prénom;Montant\r\nFictif;Alix;42'))).toEqual([{text:'Fictif',type:'NOM_PERSONNE'},{text:'Alix',type:'PRENOM_PERSONNE'}]);expect(csvRows('Nom;Note\nFictif;"a;b"')).toEqual([['Nom','Note'],['Fictif','a;b']]);});
