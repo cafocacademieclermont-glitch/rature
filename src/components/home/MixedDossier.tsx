@@ -1,3 +1,4 @@
+import { blockKey, reusableBlock } from '@/lib/dossier/analysisCache.ts';
 import { directoryStructuralCandidate } from '@/lib/dossier/directory.ts';
 import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { readSource, exportDossier, type Source } from '@/lib/dossier/sources.ts';
@@ -74,6 +75,7 @@ export function MixedDossier() {
       for(const [i,s] of prepared.entries()){
         currentFile=files[i];
         const fileDeadline=Date.now()+600000;
+        const blockCache=new Map<string,GroupedEntity[]>();
         setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path}`);
         for(const e of [...localDetections(s.text),...(s.local??[]),...contextualDetections(s.text,documentKind(s.text))]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
         // Group text into bounded chunks to avoid huge per-cell page lists.
@@ -83,13 +85,15 @@ export function MixedDossier() {
         for(const [chunkIndex,lines] of chunks.entries()){
           setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path} — bloc ${chunkIndex+1}/${chunks.length}`);
           if(Date.now()>=fileDeadline)throw new Error('Délai maximal dépassé');
-          const entities=await new Promise<GroupedEntity[]>((resolve,reject)=>{
+          const cached=reusableBlock(blockCache,lines);
+          const entities=cached??await new Promise<GroupedEntity[]>((resolve,reject)=>{
             const jobId=crypto.randomUUID();
             deadline(reject,Math.min(120000,Math.max(1,fileDeadline-Date.now())));
             active.onerror=()=>reject(new Error('Erreur du moteur IA'));
             active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result'){clearTimeout(timer);resolve(e.data.entities);}if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
             active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
           });
+          if(!cached)blockCache.set(blockKey(lines),entities);
           for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE','PER','NOM_PERSONNE','PRENOM_PERSONNE'].includes(e.type)&&directoryStructuralCandidate(term,s.text))continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&confirmedProfessionalCandidate(term,s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)),s.professional??[]))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
         }
       }

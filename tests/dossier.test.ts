@@ -198,3 +198,11 @@ test('CSV : UTF-8, Latin-1/Windows-1252, UTF-16 LE et BE',()=>{
  expect(()=>decodeCsv(enc.encode(' ; \r\n'))).toThrow('sans texte exploitable');
  expect(()=>decodeCsv(Uint8Array.of(1,2,3,65))).toThrow();
 });
+
+import {blockKey,reusableBlock} from '../src/lib/dossier/analysisCache.ts';
+test('cache IA : seuls les blocs identiques et ordonnés sont réutilisés',()=>{
+ const cache=new Map([[blockKey(['Nom','Exemple']),[1]]]);
+ expect(reusableBlock(cache,['Nom','Exemple'])).toEqual([1]);
+ expect(reusableBlock(cache,['Ville','Exemple'])).toBeUndefined();
+ expect(reusableBlock(cache,['Exemple','Nom'])).toBeUndefined();
+});
