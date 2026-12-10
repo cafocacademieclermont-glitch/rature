@@ -1,3 +1,5 @@
+import { occurrenceSpans } from './occurrences.ts';
+import { csvRows, tableDetections } from './tableContext.ts';
 import { decodeCsv } from './csv.ts';
 import { safePath, writeZip, type ZipEntry } from './zip.ts';
 import { directoryDetections, directoryHeading, directoryExportTooEmpty } from './directory.ts';
@@ -12,7 +14,7 @@ export function socialUrls(text:string):string[]{
 }
 function mandatoryMask(text:string){for(const url of socialUrls(text))text=text.replaceAll(url,'[MASQUÉ]');return text;}
 
-export type Source = { path: string; text: string[]; local?: LocalDetection[]; professional?: string[]; export: (terms: string[]) => Promise<Uint8Array> };
+export type Source = { path: string; text: string[]; local?: LocalDetection[]; nerText?:string[]; professional?: string[]; export: (terms: string[]) => Promise<Uint8Array> };
 export function masker(terms: string[]) {
   const regex=termPattern(terms);
   return (s:string)=>{const safe=mandatoryMask(s);return regex?safe.replace(regex,'[MASQUÉ]'):safe;};
@@ -22,11 +24,11 @@ export async function readSource(file: File): Promise<Source> {
   if(/\.(docx|xlsx)$/i.test(file.name)){
     const office=await readOffice(file);
     if(!office.text.some(t=>t.trim()))throw new Error('Document sans texte exploitable');
-    return {path,text:office.text,export:async terms=>office.export(masker(terms))};
+    return {path,text:office.text,local:office.local,nerText:office.nerText,export:async terms=>office.export(masker(terms))};
   }
   if(/\.csv$/i.test(file.name)){
     const text=decodeCsv(new Uint8Array(await file.arrayBuffer()));
-    return {path,text:text.split(/\r?\n/),export:async terms=>encoder.encode('\uFEFF'+masker(terms)(text))};
+    return {path,text:text.split(/\r?\n/),local:tableDetections(csvRows(text)),export:async terms=>encoder.encode('\uFEFF'+masker(terms)(text))};
   }
   if(!/\.pdf$/i.test(file.name)) throw new Error('Format non accepté');
   const {PDFDocument,PDFPage,Device,Matrix}=await import('mupdf');
@@ -54,7 +56,7 @@ export async function readSource(file: File): Promise<Source> {
               beginLine(){line='';quads=[];},
               onChar(c,_origin,_font,_size,quad){line+=c;for(let j=0;j<c.length;j++)quads.push(quad);},
               endLine(){
-                const spans=[...(pattern?line.matchAll(pattern):[])].map(m=>({start:m.index??0,length:m[0].length}));
+                const spans=occurrenceSpans(line,pattern);
                 for(const url of socialUrls(line)){
                   let pos=line.indexOf(url);
                   while(pos>=0){spans.push({start:pos,length:url.length});pos=line.indexOf(url,pos+url.length);}

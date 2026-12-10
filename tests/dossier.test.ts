@@ -198,3 +198,26 @@ test('CSV : UTF-8, Latin-1/Windows-1252, UTF-16 LE et BE',()=>{
  expect(()=>decodeCsv(enc.encode(' ; \r\n'))).toThrow('sans texte exploitable');
  expect(()=>decodeCsv(Uint8Array.of(1,2,3,65))).toThrow();
 });
+
+import {blockKey,reusableBlock} from '../src/lib/dossier/analysisCache.ts';
+test('cache IA : seuls les blocs identiques et ordonnés sont réutilisés',()=>{
+ const cache=new Map([[blockKey(['Nom','Exemple']),[1]]]);
+ expect(reusableBlock(cache,['Nom','Exemple'])).toEqual([1]);
+ expect(reusableBlock(cache,['Ville','Exemple'])).toBeUndefined();
+ expect(reusableBlock(cache,['Exemple','Nom'])).toBeUndefined();
+});
+
+import {csvRows,tableDetections} from '../src/lib/dossier/tableContext.ts';
+test('en-têtes nominatifs CSV et cellules citées',()=>{expect(tableDetections(csvRows('Nom;Prénom;Montant\r\nFictif;Alix;42'))).toEqual([{text:'Fictif',type:'NOM_PERSONNE'},{text:'Alix',type:'PRENOM_PERSONNE'}]);expect(csvRows('Nom;Note\nFictif;"a;b"')).toEqual([['Nom','Note'],['Fictif','a;b']]);});
+
+import {skipFormulaNer,progressEstimate} from '../src/lib/dossier/analysisCache.ts';
+test('formules : exclusion IA limitée aux calculs autonomes agrégés',()=>{expect(skipFormulaNer('2+3','5','Total')).toBe(true);expect(skipFormulaNer('A2+B2','5','Total')).toBe(false);expect(skipFormulaNer('2+3','5','Identifiant')).toBe(false);expect(skipFormulaNer('2+3','Fictif','Total')).toBe(false);expect(skipFormulaNer('2+3','123456','Total')).toBe(false);expect(progressEstimate(2,10,20000)).toContain('2 min');});
+
+import {directoryTextDetections as directoryNames} from '../src/lib/dossier/directory.ts';
+test('annuaire : nom composé et patronyme en capitales',()=>{expect(directoryNames(['Organigramme\nDirectrice\nAlix FICTOR'])).toEqual(expect.arrayContaining([{text:'Alix FICTOR',type:'PER'},{text:'FICTOR',type:'NOM_PERSONNE'}]));});
+
+import {analysisBlocks} from '../src/lib/dossier/analysisCache.ts';
+test('blocs bornés : aucune ligne non vide perdue, même très longue',()=>{const lines=[...Array.from({length:150},(_,i)=>'Valeur '+i),'x'.repeat(7000),'Fin'];const blocks=analysisBlocks(lines);expect(blocks.flat()).toEqual(lines);expect(blocks.every(b=>b.length<=64)).toBe(true);expect(blocks.every(b=>b.length===1||b.reduce((n,s)=>n+s.length,0)<=6000)).toBe(true);});
+
+import {occurrenceSpans,applySpans} from '../src/lib/dossier/occurrences.ts';
+test('occurrences : offsets distincts et limites de mots',()=>{const line='Fictor et Fictor, Fictorin';const spans=occurrenceSpans(line,['Fictor']);expect(spans).toEqual([{start:0,length:6},{start:10,length:6}]);expect(applySpans(line,spans)).toBe('[MASQUÉ] et [MASQUÉ], Fictorin');});

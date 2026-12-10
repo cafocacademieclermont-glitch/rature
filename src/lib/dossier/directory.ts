@@ -11,7 +11,7 @@ export function directoryDetections(pages:PositionedLine[][]):LocalDetection[]{
   const t=line.text.trim();
   if(!candidate(t))continue;
   const nearby=page.some(other=>other!==line&&role.test(other.text.trim())&&Math.abs(other.y-line.y)<=55&&Math.min(other.right,line.right)-Math.max(other.x,line.x)>=0);
-  if(nearby)result.push({text:t,type:'PER'});
+  if(nearby){result.push({text:t,type:'PER'});for(const token of t.split(/\s+/u))if(/^\p{Lu}[\p{Lu}\p{M}'’‑-]+$/u.test(token))result.push({text:token,type:'NOM_PERSONNE'});}
  }
  return result;
 }
@@ -20,7 +20,7 @@ export function directoryTextDetections(pages:string[]):LocalDetection[]{
  const result:LocalDetection[]=[];
  for(const page of pages){
   const lines=page.split(/\r?\n/u).map(s=>s.trim()).filter(Boolean);
-  for(const [i,t] of lines.entries())if(candidate(t)&&[lines[i-1],lines[i+1]].some(s=>s&&role.test(s)))result.push({text:t,type:'PER'});
+  for(const [i,t] of lines.entries())if(candidate(t)&&[lines[i-1],lines[i+1]].some(s=>s&&role.test(s))){result.push({text:t,type:'PER'});for(const token of t.split(/\s+/u))if(/^\p{Lu}[\p{Lu}\p{M}'’‑-]+$/u.test(token))result.push({text:token,type:'NOM_PERSONNE'});}
  }
  return result;
 }
@@ -28,7 +28,7 @@ export function directoryTextDetections(pages:string[]):LocalDetection[]{
 // Exact generic structural labels only; never exempt a line containing a name or place.
 export function directoryStructuralLines(pages:string[]):string[]{
  if(!pages.some(p=>directoryHeading.test(p)))return [];
- const generic=/^(?:organigramme|annuaire|direction(?: générale| administrative| technique)?|directeur(?: général| administratif| technique)?|directrice(?: générale| administrative| technique)?|responsable(?: technique| administratif| pédagogique| financière?)?|secrétariat|secrétaire|administration|service(?: administratif| financier| technique| informatique| pédagogique| juridique| communication| ressources humaines)|ressources humaines|comptabilité|gestionnaire|enseignant(?:e)?|professeur|assistant(?:e)?(?: administratif| administrative)?|agent(?: administratif| technique)?|chef(?:fe)? de service|équipe pédagogique|pôle(?: administratif| technique| financier)|accueil|communication|logistique|maintenance|finances)$/iu;
+ const generic=/^(?:organigramme|annuaire|direction(?: générale| administrative| technique)?|directeur(?: général| administratif| technique)?|directrice(?: générale| administrative| technique)?|responsable(?: technique| administratif| pédagogique| financière?)?|secrétariat|secrétaire|administration|service(?: administratif| financier| technique| informatique| pédagogique| juridique| communication| ressources humaines)|ressources humaines|comptabilité|gestionnaire|enseignant(?:e)?|professeur|assistant(?:e)?(?: administratif| administrative)?|agent(?: administratif| technique)?|chef(?:fe)? de service|équipe pédagogique|pôle(?: administratif| technique| financier)|accueil|communication|logistique|maintenance|finances|service des ressources humaines|service de communication|direction des ressources humaines|direction financière|direction informatique|service comptabilité|secrétariat général|gestion administrative)$/iu;
  return pages.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)).map(s=>s.trim()).filter(s=>generic.test(s));
 }
 export function directoryStructuralCandidate(term:string,pages:string[]):boolean{

@@ -1,3 +1,6 @@
+import { skipFormulaNer } from './analysisCache.ts';
+import { headerType } from './tableContext.ts';
+import type { LocalDetection } from './localDetection.ts';
 import { readZip, writeZip, type ZipEntry } from './zip.ts';
 const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: true });
 const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -24,7 +27,7 @@ const entry=(name:string,text:string):ZipEntry=>({name,data:enc.encode('<?xml ve
 function base(part:string,type:string) {
   return [entry('[Content_Types].xml',`<Types xmlns="${types}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/${part}" ContentType="${type}"/></Types>`),entry('_rels/.rels',`<Relationships xmlns="${rel}"><Relationship Id="rId1" Type="${office}/officeDocument" Target="${part}"/></Relationships>`)];
 }
-export type OfficeSource = { text: string[]; export: (mask:(s:string)=>string)=>Uint8Array<ArrayBuffer> };
+export type OfficeSource = { text: string[]; local?:LocalDetection[]; nerText?:string[]; export: (mask:(s:string)=>string)=>Uint8Array<ArrayBuffer> };
 export async function readOffice(file:File):Promise<OfficeSource> {
   const entries=await readZip(new Uint8Array(await file.arrayBuffer()));
   if(/\.docx$/i.test(file.name)) {
@@ -68,7 +71,17 @@ export async function readOffice(file:File):Promise<OfficeSource> {
     });
   });
   if(!sheets.length) throw new Error('Classeur vide');
-  return {text:sheets.flatMap(s=>s.map(c=>c.text)),export:mask=>{
+  const local:LocalDetection[]=[];
+  const nerText:string[]=[];
+  for(const sheet of sheets){
+    const headers=new Map<string,string>();
+    const rawHeaders=new Map<string,string>();
+    for(const c of sheet)if(/^[A-Z]+1$/.test(c.address))rawHeaders.set(c.address.replace(/\d+$/,''),c.text);
+    for(const c of sheet)if(!skipFormulaNer(c.safeFormula,c.text,rawHeaders.get(c.address.replace(/\d+$/,''))??''))nerText.push(c.text);
+    for(const c of sheet)if(/^[A-Z]+1$/.test(c.address)){const type=headerType(c.text);if(type)headers.set(c.address.replace(/\d+$/,''),type);}
+    for(const c of sheet)if(!/^[A-Z]+1$/.test(c.address)){const type=headers.get(c.address.replace(/\d+$/,''));if(type&&c.text.trim().length>1)local.push({text:c.text.trim(),type});}
+  }
+  return {text:sheets.flatMap(s=>s.map(c=>c.text)),local,nerText,export:mask=>{
     const files=base('xl/workbook.xml','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml');
     const ct=dec.decode(files[0].data).replace('</Types>',sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>');
     files[0]={name:files[0].name,data:enc.encode(ct)};

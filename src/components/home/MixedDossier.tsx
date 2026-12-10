@@ -1,3 +1,4 @@
+import { blockKey, reusableBlock, progressEstimate, analysisBlocks } from '@/lib/dossier/analysisCache.ts';
 import { directoryStructuralCandidate } from '@/lib/dossier/directory.ts';
 import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { readSource, exportDossier, type Source } from '@/lib/dossier/sources.ts';
@@ -70,32 +71,40 @@ export function MixedDossier() {
         };
       });
       const found=new Map<string,Set<string>>();
+      const allPages=prepared.flatMap(s=>s.text);
       const grammaticalCandidates=new Set<string>();
       for(const [i,s] of prepared.entries()){
         currentFile=files[i];
-        const fileDeadline=Date.now()+600000;
+        const started=Date.now();
+        const fileDeadline=started+600000;
+        const blockCache=new Map<string,GroupedEntity[]>();
         setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path}`);
         for(const e of [...localDetections(s.text),...(s.local??[]),...contextualDetections(s.text,documentKind(s.text))]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
         // Group text into bounded chunks to avoid huge per-cell page lists.
-        const chunks:string[][]=[];let chunk:string[]=[];let size=0;
-        for(const t of s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)).filter(t=>t.trim())){if((size+t.length>6000||chunk.length>=64) && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
-        if(chunk.length)chunks.push(chunk);
+        const splitLines=s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u));
+        const structuralCache=new Map<string,boolean>();
+        const isDirectory=documentKind(s.text)==='directory';
+        const professionalCache=new Map<string,boolean>();
+        const chunks=analysisBlocks(s.nerText?s.nerText.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)):splitLines);
         for(const [chunkIndex,lines] of chunks.entries()){
-          setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path} — bloc ${chunkIndex+1}/${chunks.length}`);
+          setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path} — bloc ${chunkIndex+1}/${chunks.length}${progressEstimate(chunkIndex,chunks.length,Date.now()-started)}`);
+          await new Promise<void>(resolve=>setTimeout(resolve,0));
           if(Date.now()>=fileDeadline)throw new Error('Délai maximal dépassé');
-          const entities=await new Promise<GroupedEntity[]>((resolve,reject)=>{
+          const cached=reusableBlock(blockCache,lines);
+          const entities=cached??await new Promise<GroupedEntity[]>((resolve,reject)=>{
             const jobId=crypto.randomUUID();
             deadline(reject,Math.min(120000,Math.max(1,fileDeadline-Date.now())));
             active.onerror=()=>reject(new Error('Erreur du moteur IA'));
             active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result'){clearTimeout(timer);resolve(e.data.entities);}if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
             active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
           });
-          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE','PER','NOM_PERSONNE','PRENOM_PERSONNE'].includes(e.type)&&directoryStructuralCandidate(term,s.text))continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&confirmedProfessionalCandidate(term,s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)),s.professional??[]))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
+          if(!cached)blockCache.set(blockKey(lines),entities);
+          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE','PER','NOM_PERSONNE','PRENOM_PERSONNE'].includes(e.type)&&isDirectory&&(structuralCache.has(term)?structuralCache.get(term):(structuralCache.set(term,directoryStructuralCandidate(term,s.text)),structuralCache.get(term))))continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&(professionalCache.has(term)?professionalCache.get(term):(professionalCache.set(term,confirmedProfessionalCandidate(term,splitLines,s.professional??[])),professionalCache.get(term))))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
         }
       }
       // Retain a candidate if it also occurs outside the confirmed grammatical context.
       for(const term of grammaticalCandidates){if(prepared.some(s=>s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)).some(line=>new RegExp('(?<![\\p{L}\\p{M}])'+term+'(?![\\p{L}\\p{M}])','iu').test(line)&&!isGrammaticalFragment(term,line,'PER')))){const types=found.get(term)??new Set<string>();types.add('PRENOM_PERSONNE');found.set(term,types);}}
-      for(const [term,types] of [...found])if([...types].some(t=>['VILLE','LOC','STATE','COUNTRY'].includes(t))){for(const variant of locationVariants(prepared.flatMap(s=>s.text),term)){const existing=found.get(variant)??new Set<string>();for(const type of types)existing.add(type);found.set(variant,existing);}}
+      for(const [term,types] of [...found])if([...types].some(t=>['VILLE','LOC','STATE','COUNTRY'].includes(t))){for(const variant of locationVariants(allPages,term)){const existing=found.get(variant)??new Set<string>();for(const type of types)existing.add(type);found.set(variant,existing);}}
       const groups=Object.fromEntries([...found].map(([term,types])=>[term,[...types]]));
       setCategories(groups);setSources(prepared);setTerms([...found.keys()].sort());setExcluded([...found].filter(([,types])=>!defaultMask(profile,[...types])).map(([term])=>term));setStatus('Analyse terminée : vérifiez les données avant export.');
     }catch(e){if(currentFile){const failed=currentFile;setUnreadable(old=>new Map(old).set(failed,e instanceof Error&&e.message==='Délai maximal dépassé'?'Analyse bloquée — délai maximal dépassé':'Échec de l’analyse IA'));setError(`Analyse interrompue : ${failed.webkitRelativePath||failed.name}. Retirez le fichier signalé ou videz la sélection pour réessayer. Aucun export partiel.`);}else setError('Moteur IA indisponible ou délai de chargement dépassé. Aucun export partiel. Réessayez.');setStatus('');}
