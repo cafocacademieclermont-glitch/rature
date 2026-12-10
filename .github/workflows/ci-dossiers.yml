@@ -69,7 +69,7 @@ jobs:
         with:
           path: build/demo
   publication-demo:
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/rature-dossiers' && vars.RATURE_PAGES_ENABLED == 'true'
+    if: ${{ false }} # Publication suspendue jusqu'à validation
     needs: validation
     runs-on: ubuntu-24.04
     permissions:
