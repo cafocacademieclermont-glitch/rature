@@ -73,15 +73,19 @@ export function MixedDossier() {
       const grammaticalCandidates=new Set<string>();
       for(const [i,s] of prepared.entries()){
         currentFile=files[i];
+        const fileDeadline=Date.now()+600000;
         setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path}`);
         for(const e of [...localDetections(s.text),...(s.local??[]),...contextualDetections(s.text,documentKind(s.text))]){const types=found.get(e.text)??new Set<string>();types.add(e.type);found.set(e.text,types);}
         // Group text into bounded chunks to avoid huge per-cell page lists.
         const chunks:string[][]=[];let chunk:string[]=[];let size=0;
-        for(const t of s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)).filter(t=>t.trim())){if(size+t.length>6000 && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
+        for(const t of s.text.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)).filter(t=>t.trim())){if((size+t.length>6000||chunk.length>=64) && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
         if(chunk.length)chunks.push(chunk);
-        for(const lines of chunks){
+        for(const [chunkIndex,lines] of chunks.entries()){
+          setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path} — bloc ${chunkIndex+1}/${chunks.length}`);
+          if(Date.now()>=fileDeadline)throw new Error('Délai maximal dépassé');
           const entities=await new Promise<GroupedEntity[]>((resolve,reject)=>{
             const jobId=crypto.randomUUID();
+            deadline(reject,Math.min(120000,Math.max(1,fileDeadline-Date.now())));
             active.onerror=()=>reject(new Error('Erreur du moteur IA'));
             active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result'){clearTimeout(timer);resolve(e.data.entities);}if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
             active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
@@ -143,7 +147,7 @@ export function MixedDossier() {
         {[...new Set(terms.flatMap(t=>(categories[t]??['MANUAL']).map(categoryLabel)))].sort().map(label=>{
           const members=terms.filter(t=>(categories[t]??['MANUAL']).map(categoryLabel).includes(label));
           const count=members.filter(t=>!excluded.includes(t)).length;
-          return <div key={label} className="flex flex-wrap items-center gap-2"><span className="flex-1">{label} ({count}/{members.length})</span><button type="button" disabled={busy} onClick={()=>{setExcluded(old=>old.filter(t=>!members.includes(t)));setReview(false);}}>Masquer {label}</button><button type="button" disabled={busy} onClick={()=>{setExcluded(old=>[...new Set([...old,...members])]);setReview(false);}}>Conserver {label}</button></div>;
+          return <div key={label} className="flex flex-wrap items-center justify-between gap-2 border-b border-border-theme py-2 last:border-b-0"><span className="flex-1">{label} ({count}/{members.length})</span><div role="group" aria-label={label} className="inline-flex gap-1"><button type="button" aria-pressed={count===members.length} aria-label={`Masquer ${label}`} className={`rounded-md border px-3 py-2 text-sm font-medium disabled:opacity-50 ${count===members.length?'bg-teal-700 text-white border-teal-700':'border-border-theme bg-card'}`} disabled={busy} onClick={()=>{setExcluded(old=>old.filter(t=>!members.includes(t)));setReview(false);}}>Masquer</button><button type="button" aria-pressed={count===0} aria-label={`Conserver ${label}`} className={`rounded-md border px-3 py-2 text-sm font-medium disabled:opacity-50 ${count===0?'bg-slate-700 text-white border-slate-700':'border-border-theme bg-card'}`} disabled={busy} onClick={()=>{setExcluded(old=>[...new Set([...old,...members])]);setReview(false);}}>Conserver</button></div>{count>0&&count<members.length&&<span className="text-xs text-fg-muted w-full">Sélection partielle</span>}</div>;
         })}
       </div>
       <div className="max-h-64 overflow-auto">{terms.map(t=><label key={t} className="block break-all"><input type="checkbox" disabled={busy} checked={!excluded.includes(t)} onChange={e=>{setReview(false);setExcluded(old=>e.target.checked?old.filter(x=>x!==t):[...old,t]);}}/> {t} <span className="text-xs text-fg-muted">({(categories[t]??['MANUAL']).map(categoryLabel).join(', ')}){ambiguousTerm(t,categories[t]??[])?' — détection courte à vérifier':''}</span></label>)}</div>
