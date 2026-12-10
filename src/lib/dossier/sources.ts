@@ -1,5 +1,6 @@
+import { decodeCsv } from './csv.ts';
 import { safePath, writeZip, type ZipEntry } from './zip.ts';
-import { directoryDetections } from './directory.ts';
+import { directoryDetections, directoryHeading, directoryExportTooEmpty } from './directory.ts';
 import { rosterDetections, professionalLines, type PositionedLine } from './roster.ts';
 import type { LocalDetection } from './localDetection.ts';
 import { termPattern } from './terms.ts';
@@ -20,11 +21,12 @@ export async function readSource(file: File): Promise<Source> {
   const path=safePath(file.webkitRelativePath||file.name);
   if(/\.(docx|xlsx)$/i.test(file.name)){
     const office=await readOffice(file);
+    if(!office.text.some(t=>t.trim()))throw new Error('Document sans texte exploitable');
     return {path,text:office.text,export:async terms=>office.export(masker(terms))};
   }
   if(/\.csv$/i.test(file.name)){
-    const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
-    return {path,text:text.split(/\r?\n/),export:async terms=>encoder.encode(masker(terms)(text))};
+    const text=decodeCsv(new Uint8Array(await file.arrayBuffer()));
+    return {path,text:text.split(/\r?\n/),export:async terms=>encoder.encode('\uFEFF'+masker(terms)(text))};
   }
   if(!/\.pdf$/i.test(file.name)) throw new Error('Format non accepté');
   const {PDFDocument,PDFPage,Device,Matrix}=await import('mupdf');
@@ -96,6 +98,7 @@ export async function readSource(file: File): Promise<Source> {
         try{const st=page.toStructuredText('preserve-whitespace');try{expected.push(st.asText());}finally{st.destroy();}}finally{page.destroy();}
       }
       // Rebuild using page grafts to avoid carrying document-level metadata or attachments.
+      if(pages.some(p=>directoryHeading.test(p))&&directoryExportTooEmpty(pages.join('\n'),expected.join('\n')))throw new Error('Organigramme devenu illisible : revoir les informations sélectionnées');
       const clean=new PDFDocument();
       try{
         const map=clean.newGraftMap();

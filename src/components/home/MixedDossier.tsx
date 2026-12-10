@@ -1,3 +1,4 @@
+import { directoryStructuralCandidate } from '@/lib/dossier/directory.ts';
 import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { readSource, exportDossier, type Source } from '@/lib/dossier/sources.ts';
 import WorkerUrl from '@/workers/nerWorker.ts?worker&url';
@@ -11,6 +12,8 @@ import type { GroupedEntity } from '@/types/index.ts';
 
 export function MixedDossier() {
   const [files,setFiles]=useState<File[]>([]);
+  const [unreadable,setUnreadable]=useState<Map<File,string>>(new Map());
+  const [readable,setReadable]=useState<Set<File>>(new Set());
   const [folderImport,setFolderImport]=useState(false);
   const [sources,setSources]=useState<Source[]>([]);
   const [terms,setTerms]=useState<string[]>([]);
@@ -34,7 +37,7 @@ export function MixedDossier() {
     const accepted=all.filter(f=>/\.(pdf|docx|xlsx|csv)$/i.test(f.name));
     if(!all.length)return;
     resetAnalysis();
-    if(folder)setFolderImport(true);
+    if(folder){setFolderImport(true);setUnreadable(new Map());setReadable(new Set());}
     setFiles(old=>folder?accepted:[...old,...accepted]);
     setError(all.length!==accepted.length?'Des formats non pris en charge ont été exclus. Ils ne seront pas exportés.':'');
     e.target.value='';
@@ -44,10 +47,13 @@ export function MixedDossier() {
     let w:Worker|null=null;
     try{
       const prepared:Source[]=[];
+      const failures=new Map<File,string>();const successes=new Set<File>();
       for(const [i,f] of files.entries()){
         setStatus(`Lecture ${i+1}/${files.length}`);
-        prepared.push(await readSource(f));
+        try{prepared.push(await readSource(f));successes.add(f);}catch(e){failures.set(f,e instanceof Error&&/sans texte exploitable/i.test(e.message)?'Sans texte exploitable':e instanceof Error&&/CSV.*encodage/i.test(e.message)?'Encodage non pris en charge':'Lecture impossible : fichier endommagé, protégé ou format non pris en charge.');}
       }
+      setUnreadable(failures);setReadable(successes);
+      if(failures.size){setError(`${failures.size} fichier(s) illisible(s) : retirez les fichiers signalés en rouge avant de relancer l’analyse. Aucun export autorisé.`);setStatus('');return;}
       setStatus('Chargement du modèle français');
       const active=new Worker(WorkerUrl,{type:'module'});w=active;worker.current=active;
       await new Promise<void>((resolve,reject)=>{
@@ -75,7 +81,7 @@ export function MixedDossier() {
             active.onmessage=e=>{if(e.data.jobId!==jobId)return;if(e.data.type==='result')resolve(e.data.entities);if(e.data.type==='error')reject(new Error('Analyse interrompue'));};
             active.postMessage({type:'process',jobId,text:joinPagesForNer(lines)});
           });
-          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&confirmedProfessionalCandidate(term,s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)),s.professional??[]))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
+          for(const e of entities)if(e.type!=='O'&&e.text.trim().length>1){const line=lines[e.page-1]??'';const term=completeDetectedWords(line,e.start,e.end);if(!term)continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE','PER','NOM_PERSONNE','PRENOM_PERSONNE'].includes(e.type)&&directoryStructuralCandidate(term,s.text))continue;if(['ORG','NOM_SOCIETE','JOBTITLE','JOBAREA','JOBTYPE'].includes(e.type)&&confirmedProfessionalCandidate(term,s.text.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)),s.professional??[]))continue;if(isGrammaticalFragment(term,line,e.type)){grammaticalCandidates.add(term);continue;}const types=found.get(term)??new Set<string>();types.add(e.type);found.set(term,types);}
         }
       }
       // Retain a candidate if it also occurs outside the confirmed grammatical context.
@@ -104,7 +110,7 @@ export function MixedDossier() {
   }
   return <section className="rounded-xl border border-border-theme bg-card p-6 flex flex-col gap-4">
     <h2 className="text-2xl font-semibold">Dossier multi-format — expérimental</h2>
-    <p>PDF, Word DOCX, Excel XLSX et CSV UTF-8. Téléchargement individuel des fichiers indépendants, ou export ZIP avec sous-répertoires. Les fichiers Office sont reconstruits : titres et gras simples, nombres et booléens Excel et certaines formules arithmétiques sont conservés. Les mises en forme complexes, images, objets incorporés et autres formules ne sont pas conservés.</p>
+    <p>PDF, Word DOCX, Excel XLSX et CSV UTF-8, Windows-1252, Latin-1 et UTF-16. Téléchargement individuel des fichiers indépendants, ou export ZIP avec sous-répertoires. Les fichiers Office sont reconstruits : titres et gras simples, nombres et booléens Excel et certaines formules arithmétiques sont conservés. Les mises en forme complexes, images, objets incorporés et autres formules ne sont pas conservés.</p>
     <p className="text-sm text-fg-muted">Les PDF scannés ne sont pas acceptés. Toutes les images matricielles (photos, signatures numérisées, logos, captures d’écran) sont supprimées à l’export. Les URL de réseaux sociaux reconnues et les liens cliquables PDF sont supprimés automatiquement. Les dessins vectoriels, le texte et les données indirectement identifiantes doivent être vérifiés séparément. Ne pas utiliser sur des données réelles avant validation.</p>
     <fieldset className="border rounded p-3 space-y-2" disabled={busy}>
       <legend className="font-semibold">Profil de traitement</legend>
@@ -118,10 +124,11 @@ export function MixedDossier() {
     </div>
     <div className="flex items-center justify-between gap-2">
       <span>{files.length} fichier(s) sélectionné(s)</span>
-      <button type="button" className="underline" disabled={busy||!files.length} onClick={()=>{setFiles([]);setFolderImport(false);resetAnalysis();}}>Vider la sélection</button>
+      <button type="button" className="underline" disabled={busy||!files.length} onClick={()=>{setFiles([]);setFolderImport(false);setUnreadable(new Map());setReadable(new Set());resetAnalysis();}}>Vider la sélection</button>
     </div>
-    <ul aria-label="Fichiers sélectionnés" className="max-h-48 overflow-auto text-sm">{files.map((f,i)=><li key={i} className="flex items-center justify-between gap-2 py-1"><span className="break-all">{f.webkitRelativePath||f.name}</span><button type="button" className="underline shrink-0" aria-label={`Retirer ${f.webkitRelativePath||f.name}`} disabled={busy} onClick={()=>{setFiles(old=>old.filter((_,index)=>index!==i));resetAnalysis();}}>Retirer</button></li>)}</ul>
-    <button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!files.length} onClick={()=>void analyse()}>Analyser les {files.length} fichiers</button>
+    <ul aria-label="Fichiers sélectionnés" className="max-h-48 overflow-auto text-sm">{files.map((f,i)=><li key={i} className="flex items-center justify-between gap-2 py-1"><span className="break-all">{f.webkitRelativePath||f.name}{unreadable.has(f)?<strong role="alert" className="block text-red-600">{unreadable.get(f)} — À RETIRER</strong>:readable.has(f)?<span className="block text-green-700">Lisible</span>:null}</span><button type="button" className="underline shrink-0" aria-label={`Retirer ${f.webkitRelativePath||f.name}`} disabled={busy} onClick={()=>{setFiles(old=>old.filter((_,index)=>index!==i));setUnreadable(old=>{const next=new Map(old);next.delete(f);return next;});setReadable(old=>{const next=new Set(old);next.delete(f);return next;});resetAnalysis();}}>Retirer</button></li>)}</ul>
+    {unreadable.size>0&&<button type="button" className="border border-red-600 text-red-600 rounded p-2" disabled={busy} onClick={()=>{setFiles(old=>old.filter(f=>!unreadable.has(f)));setUnreadable(new Map());resetAnalysis();}}>Retirer tous les fichiers illisibles ({unreadable.size})</button>}
+    <button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!files.length||unreadable.size>0} onClick={()=>void analyse()}>Analyser les {files.length} fichiers</button>
     {status&&<p role="status">{status}</p>}{error&&<p role="alert" className="text-red-600">{error}</p>}
     {sources.length>0&&<div className="flex flex-col gap-3">
       <h3 className="font-semibold">Informations à masquer dans tout le dossier</h3>
