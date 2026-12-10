@@ -11,7 +11,7 @@ export function directoryDetections(pages:PositionedLine[][]):LocalDetection[]{
   const t=line.text.trim();
   if(!candidate(t))continue;
   const nearby=page.some(other=>other!==line&&role.test(other.text.trim())&&Math.abs(other.y-line.y)<=55&&Math.min(other.right,line.right)-Math.max(other.x,line.x)>=0);
-  if(nearby)result.push({text:t,type:'PER'});
+  if(nearby){result.push({text:t,type:'PER'});for(const token of t.split(/\s+/u))if(/^\p{Lu}[\p{Lu}\p{M}'’‑-]+$/u.test(token))result.push({text:token,type:'NOM_PERSONNE'});}
  }
  return result;
 }
@@ -20,7 +20,7 @@ export function directoryTextDetections(pages:string[]):LocalDetection[]{
  const result:LocalDetection[]=[];
  for(const page of pages){
   const lines=page.split(/\r?\n/u).map(s=>s.trim()).filter(Boolean);
-  for(const [i,t] of lines.entries())if(candidate(t)&&[lines[i-1],lines[i+1]].some(s=>s&&role.test(s)))result.push({text:t,type:'PER'});
+  for(const [i,t] of lines.entries())if(candidate(t)&&[lines[i-1],lines[i+1]].some(s=>s&&role.test(s))){result.push({text:t,type:'PER'});for(const token of t.split(/\s+/u))if(/^\p{Lu}[\p{Lu}\p{M}'’‑-]+$/u.test(token))result.push({text:token,type:'NOM_PERSONNE'});}
  }
  return result;
 }

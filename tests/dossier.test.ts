@@ -212,3 +212,6 @@ test('en-têtes nominatifs CSV et cellules citées',()=>{expect(tableDetections(
 
 import {skipFormulaNer,progressEstimate} from '../src/lib/dossier/analysisCache.ts';
 test('formules : exclusion IA limitée aux calculs autonomes agrégés',()=>{expect(skipFormulaNer('2+3','5','Total')).toBe(true);expect(skipFormulaNer('A2+B2','5','Total')).toBe(false);expect(skipFormulaNer('2+3','5','Identifiant')).toBe(false);expect(skipFormulaNer('2+3','Fictif','Total')).toBe(false);expect(skipFormulaNer('2+3','123456','Total')).toBe(false);expect(progressEstimate(2,10,20000)).toContain('2 min');});
+
+import {directoryTextDetections as directoryNames} from '../src/lib/dossier/directory.ts';
+test('annuaire : nom composé et patronyme en capitales',()=>{expect(directoryNames(['Organigramme\nDirectrice\nAlix FICTOR'])).toEqual(expect.arrayContaining([{text:'Alix FICTOR',type:'PER'},{text:'FICTOR',type:'NOM_PERSONNE'}]));});
