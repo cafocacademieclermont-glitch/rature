@@ -215,3 +215,6 @@ test('formules : exclusion IA limitée aux calculs autonomes agrégés',()=>{exp
 
 import {directoryTextDetections as directoryNames} from '../src/lib/dossier/directory.ts';
 test('annuaire : nom composé et patronyme en capitales',()=>{expect(directoryNames(['Organigramme\nDirectrice\nAlix FICTOR'])).toEqual(expect.arrayContaining([{text:'Alix FICTOR',type:'PER'},{text:'FICTOR',type:'NOM_PERSONNE'}]));});
+
+import {analysisBlocks} from '../src/lib/dossier/analysisCache.ts';
+test('blocs bornés : aucune ligne non vide perdue, même très longue',()=>{const lines=[...Array.from({length:150},(_,i)=>'Valeur '+i),'x'.repeat(7000),'Fin'];const blocks=analysisBlocks(lines);expect(blocks.flat()).toEqual(lines);expect(blocks.every(b=>b.length<=64)).toBe(true);expect(blocks.every(b=>b.length===1||b.reduce((n,s)=>n+s.length,0)<=6000)).toBe(true);});

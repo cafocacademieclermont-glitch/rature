@@ -1,4 +1,4 @@
-import { blockKey, reusableBlock, progressEstimate } from '@/lib/dossier/analysisCache.ts';
+import { blockKey, reusableBlock, progressEstimate, analysisBlocks } from '@/lib/dossier/analysisCache.ts';
 import { directoryStructuralCandidate } from '@/lib/dossier/directory.ts';
 import { useState, useRef, useEffect, type ChangeEvent } from 'react';
 import { readSource, exportDossier, type Source } from '@/lib/dossier/sources.ts';
@@ -85,11 +85,10 @@ export function MixedDossier() {
         const structuralCache=new Map<string,boolean>();
         const isDirectory=documentKind(s.text)==='directory';
         const professionalCache=new Map<string,boolean>();
-        const chunks:string[][]=[];let chunk:string[]=[];let size=0;
-        for(const t of (s.nerText?s.nerText.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)):splitLines).filter(t=>t.trim())){if((size+t.length>6000||chunk.length>=64) && chunk.length){chunks.push(chunk);chunk=[];size=0;}chunk.push(t);size+=t.length;}
-        if(chunk.length)chunks.push(chunk);
+        const chunks=analysisBlocks(s.nerText?s.nerText.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)):splitLines);
         for(const [chunkIndex,lines] of chunks.entries()){
           setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path} — bloc ${chunkIndex+1}/${chunks.length}${progressEstimate(chunkIndex,chunks.length,Date.now()-started)}`);
+          await new Promise<void>(resolve=>setTimeout(resolve,0));
           if(Date.now()>=fileDeadline)throw new Error('Délai maximal dépassé');
           const cached=reusableBlock(blockCache,lines);
           const entities=cached??await new Promise<GroupedEntity[]>((resolve,reject)=>{
