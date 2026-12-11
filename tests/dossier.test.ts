@@ -236,3 +236,5 @@ test('export : un terme sélectionné reste masqué même devant un mot courant'
 
 import {reviewContexts,selectedForFile} from '../src/lib/dossier/reviewContexts.ts';
 test('correction manuelle locale : aucun effet sur les autres fichiers',()=>{expect(reviewContexts(['la formation','Mme La Fontaine'],'la')).toEqual(['Page/bloc 1 : la formation','Page/bloc 2 : Mme La Fontaine']);expect(selectedForFile(['la','Fictor'],['la'])).toEqual(['Fictor']);expect(selectedForFile(['la','Fictor'],[])).toEqual(['la','Fictor']);});
+
+test('civilités : identités complètes et particules',()=>{expect(localDetections(['Mme FICTOR Alix – Mathématiques','M. de Valmont','Mme La Fontaine / M. Le'])).toEqual(expect.arrayContaining([{text:'FICTOR Alix',type:'PER'},{text:'de Valmont',type:'PER'},{text:'La Fontaine',type:'PER'},{text:'Le',type:'PER'}]));});
