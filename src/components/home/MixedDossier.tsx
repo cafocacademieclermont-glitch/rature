@@ -1,3 +1,4 @@
+import {reviewContexts,selectedForFile} from '@/lib/dossier/reviewContexts.ts';
 import { reconcileCategories } from '@/lib/dossier/categoryEvidence.ts';
 import { blockKey, reusableBlock, progressEstimate, analysisBlocks } from '@/lib/dossier/analysisCache.ts';
 import { directoryStructuralCandidate } from '@/lib/dossier/directory.ts';
@@ -21,6 +22,7 @@ export function MixedDossier() {
   const [profile,setProfile]=useState<Profile>('reinforced');
   const [categories,setCategories]=useState<Record<string,string[]>>({});
   const [excluded,setExcluded]=useState<string[]>([]);
+  const [fileExcluded,setFileExcluded]=useState<Record<number,string[]>>({});
   const [manual,setManual]=useState('');
   const [busy,setBusy]=useState(false);
   const [status,setStatus]=useState('');
@@ -30,7 +32,7 @@ export function MixedDossier() {
   const worker=useRef<Worker|null>(null);
   useEffect(()=>()=>{worker.current?.terminate();},[]);
   function resetAnalysis(){
-    setSources([]);setTerms([]);setCategories({});setExcluded([]);setManual('');setReview(false);setStatus('');setError('');
+    setFileExcluded({});setSources([]);setTerms([]);setCategories({});setExcluded([]);setManual('');setReview(false);setStatus('');setError('');
   }
   function select(e:ChangeEvent<HTMLInputElement>,folder:boolean){
     if(busy)return;
@@ -44,7 +46,7 @@ export function MixedDossier() {
     e.target.value='';
   }
   async function analyse(){
-    setBusy(true);setError('');setSources([]);setTerms([]);setCategories({});setExcluded([]);setReview(false);
+    setBusy(true);setError('');setFileExcluded({});setSources([]);setTerms([]);setCategories({});setExcluded([]);setReview(false);
     let w:Worker|null=null;
     let currentFile:File|undefined;
     let timer:ReturnType<typeof setTimeout>|undefined;
@@ -119,7 +121,7 @@ export function MixedDossier() {
       const extension=sources[index??0].path.split('.').pop()?.toLowerCase()??'';
       const mime:Record<string,string>={pdf:'application/pdf',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',csv:'text/csv;charset=utf-8'};
       if(direct&&!Object.hasOwn(mime,extension))throw new Error('Format non accepté');
-      const bytes=direct?await sources[index??0].export(selected):await exportDossier(sources,selected,keep);
+      const bytes=direct?await sources[index??0].export(selectedForFile(selected,fileExcluded[index??0]??[])):await exportDossier(sources,selected,keep,fileExcluded);
       const url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:direct?mime[extension]:'application/zip'}));
       const a=document.createElement('a');a.href=url;a.download=direct?sources.length===1?`Document_anonymise.${extension}`:`Document_anonymise_${String((index??0)+1).padStart(3,'0')}.${extension}`:'Dossier_anonymise.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
       setStatus(direct?'Fichier créé. Contrôlez-le avant transmission.':'ZIP créé. Contrôlez chaque fichier avant transmission.');
@@ -160,6 +162,7 @@ export function MixedDossier() {
         })}
       </div>
       <div className="max-h-64 overflow-auto">{terms.map(t=><label key={t} className="block break-all"><input type="checkbox" disabled={busy} checked={!excluded.includes(t)} onChange={e=>{setReview(false);setExcluded(old=>e.target.checked?old.filter(x=>x!==t):[...old,t]);}}/> {t} <span className="text-xs text-fg-muted">({(categories[t]??['MANUAL']).map(categoryLabel).join(', ')}){ambiguousTerm(t,categories[t]??[])?' — détection courte à vérifier':''}</span></label>)}</div>
+      <details><summary>Corriger les faux positifs par fichier (contexte des mots courts)</summary><p className="text-sm">Par défaut toutes les occurrences sélectionnées restent masquées. Ne conservez un terme dans un fichier que si toutes ses occurrences y sont non identifiantes.</p>{terms.filter(t=>/^(?:le|la|les|de|du|des|un|une|et|ou|ne|pas)$/iu.test(t)&&!excluded.includes(t)).map(t=><details key={t}><summary>{t}</summary>{sources.map((s,i)=>{const contexts=reviewContexts(s.text,t);return contexts.length>0?<div key={i} className="border rounded p-2"><strong>{s.path}</strong><pre className="whitespace-pre-wrap max-h-48 overflow-auto">{contexts.join('\n')}</pre><label><input type="checkbox" disabled={busy} checked={(fileExcluded[i]??[]).includes(t)} onChange={e=>{setFileExcluded(old=>({...old,[i]:e.target.checked?[...new Set([...(old[i]??[]),t])]:(old[i]??[]).filter(x=>x!==t)}));setReview(false);}}/> Conserver ce terme dans ce fichier uniquement</label></div>:null;})}</details>)}</details>
       <label>Ajouter une information oubliée <input className="border rounded p-2" value={manual} disabled={busy} onChange={e=>setManual(e.target.value)}/></label>
       <button type="button" disabled={busy||manual.trim().length<2} onClick={()=>{setTerms(old=>[...new Set([...old,manual.trim()])].sort());setCategories(old=>({...old,[manual.trim()]:[...new Set([...(old[manual.trim()]??[]),'MANUAL'])]}));setExcluded(old=>old.filter(x=>x!==manual.trim()));setManual('');setReview(false);}}>Ajouter</button>
       <details><summary>Consulter les textes extraits avant export</summary>{sources.map((s,i)=><details key={`${s.path}-${i}`}><summary>{s.path}</summary><pre className="whitespace-pre-wrap max-h-64 overflow-auto">{s.text.join('\n')}</pre></details>)}</details>

@@ -14,6 +14,7 @@ export function universalDetections(pages:string[]):LocalDetection[]{
   for(const m of page.matchAll(/^\s*\d{5}[ \t]+[\p{L}\p{M}][\p{L}\p{M} '’‑-]{1,70}[ \t]*$/gmu))add(m[0],'ADDRESS');
   for(const m of page.matchAll(/(?<![\p{L}\p{N}])(?:0?[1-9]|[12]\d|3[01])([/.-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}(?![\p{L}\p{N}])/gu))add(m[0],'DATE');
   for(const m of page.matchAll(/(?<![\p{L}\p{N}])(?:0?[1-9]|[12]\d|3[01])\s+(?:janv|févr|fevr|avr|juil|sept|oct|nov|déc|dec)\.?\s+(?:19|20)\d{2}(?![\p{L}\p{N}])/giu))add(m[0],'DATE');
+  for(const m of page.matchAll(/(?<![\d:])(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?![\d:])/gu))add(m[0],'DATE');
   const lines=page.split(/\r?\n/u);
   for(let i=0;i<lines.length;i++){
    const line=lines[i].trim();

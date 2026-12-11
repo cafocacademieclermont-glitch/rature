@@ -1,3 +1,4 @@
+import {selectedForFile} from './reviewContexts.ts';
 import { occurrenceSpans } from './occurrences.ts';
 import { csvRows, tableDetections } from './tableContext.ts';
 import { decodeCsv } from './csv.ts';
@@ -122,7 +123,7 @@ export async function readSource(file: File): Promise<Source> {
     }finally{output.destroy();}
   }};
 }
-export async function exportDossier(sources:Source[],terms:string[],keepFolderNames:boolean){
+export async function exportDossier(sources:Source[],terms:string[],keepFolderNames:boolean,fileExcluded:Record<number,string[]>={}){
   const folders=new Map<string,string>(), entries:ZipEntry[]=[];
   for(const [i,source] of sources.entries()){
     const segments=source.path.split('/'), name=segments.pop()!;
@@ -133,7 +134,7 @@ export async function exportDossier(sources:Source[],terms:string[],keepFolderNa
     });
     const extension=name.match(/\.[^.]+$/)?.[0].toLowerCase()??'';
     const target=[...dirs,`Document_${String(i+1).padStart(3,'0')}${extension}`].join('/');
-    entries.push({name:target,data:await source.export(terms)});
+    entries.push({name:target,data:await source.export(selectedForFile(terms,fileExcluded[i]??[]))});
   }
   return writeZip(entries);
 }
