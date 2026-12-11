@@ -221,3 +221,11 @@ test('blocs bornés : aucune ligne non vide perdue, même très longue',()=>{con
 
 import {occurrenceSpans,applySpans} from '../src/lib/dossier/occurrences.ts';
 test('occurrences : offsets distincts et limites de mots',()=>{const line='Fictor et Fictor, Fictorin';const spans=occurrenceSpans(line,['Fictor']);expect(spans).toEqual([{start:0,length:6},{start:10,length:6}]);expect(applySpans(line,spans)).toBe('[MASQUÉ] et [MASQUÉ], Fictorin');});
+
+import {reconcileCategories} from '../src/lib/dossier/categoryEvidence.ts';
+test('catégories : priorité aux preuves syntaxiques sans supprimer les termes',()=>{
+ expect(reconcileCategories('alix@example.invalid',['EMAIL','TELEPHONE'])).toEqual(['EMAIL']);
+ expect(reconcileCategories('01 00 00 00 00',['TELEPHONE','ID','IP'])).toEqual(['TELEPHONE']);
+ expect(reconcileCategories('An',['PER'])).toEqual(['PER']);
+ expect(reconcileCategories('12',['ID'])).toEqual(['ID']);
+});

@@ -28,7 +28,7 @@ export function directoryTextDetections(pages:string[]):LocalDetection[]{
 // Exact generic structural labels only; never exempt a line containing a name or place.
 export function directoryStructuralLines(pages:string[]):string[]{
  if(!pages.some(p=>directoryHeading.test(p)))return [];
- const generic=/^(?:organigramme|annuaire|direction(?: générale| administrative| technique)?|directeur(?: général| administratif| technique)?|directrice(?: générale| administrative| technique)?|responsable(?: technique| administratif| pédagogique| financière?)?|secrétariat|secrétaire|administration|service(?: administratif| financier| technique| informatique| pédagogique| juridique| communication| ressources humaines)|ressources humaines|comptabilité|gestionnaire|enseignant(?:e)?|professeur|assistant(?:e)?(?: administratif| administrative)?|agent(?: administratif| technique)?|chef(?:fe)? de service|équipe pédagogique|pôle(?: administratif| technique| financier)|accueil|communication|logistique|maintenance|finances|service des ressources humaines|service de communication|direction des ressources humaines|direction financière|direction informatique|service comptabilité|secrétariat général|gestion administrative)$/iu;
+ const generic=/^(?:organigramme|annuaire|direction(?: générale| administrative| technique)?|directeur(?: général| administratif| technique)?|directrice(?: générale| administrative| technique)?|responsable(?: technique| administratif| pédagogique| financière?)?|secrétariat|secrétaire|administration|service(?: administratif| financier| technique| informatique| pédagogique| juridique| communication| ressources humaines)|ressources humaines|comptabilité|gestionnaire|enseignant(?:e)?|professeur|assistant(?:e)?(?: administratif| administrative)?|agent(?: administratif| technique)?|chef(?:fe)? de service|équipe pédagogique|pôle(?: administratif| technique| financier)|accueil|communication|logistique|maintenance|finances|service des ressources humaines|service de communication|direction des ressources humaines|direction financière|direction informatique|service comptabilité|secrétariat général|gestion administrative|mathématiques|physique[- /]chimie|chimie|anglais|espagnol|allemand|svt|sciences de la vie et de la terre|histoire[- ]géographie|éducation physique et sportive|agent polyvalent|cuisinier)$/iu;
  return pages.flatMap(p=>p.split(/\r?\n|\t| {2,}/u)).map(s=>s.trim()).filter(s=>generic.test(s));
 }
 export function directoryStructuralCandidate(term:string,pages:string[]):boolean{
@@ -41,5 +41,5 @@ export function directoryStructuralCandidate(term:string,pages:string[]):boolean
 }
 export function directoryExportTooEmpty(original:string,remaining:string):boolean{
  const count=(s:string)=>(s.match(/[\p{L}\p{N}]/gu)??[]).length;
- return count(original)>=40&&count(remaining)<Math.max(20,count(original)*0.1);
+ return count(original)>=40&&count(remaining)<Math.max(20,count(original)*0.2);
 }
