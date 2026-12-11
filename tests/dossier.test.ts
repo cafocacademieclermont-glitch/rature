@@ -233,3 +233,6 @@ test('catégories : priorité aux preuves syntaxiques sans supprimer les termes'
  test('articles grammaticaux : préserver les identités ambiguës',()=>{expect(isGrammaticalFragment('de','un projet de formation','PER')).toBe(true);expect(isGrammaticalFragment('la','pour la formation','PER')).toBe(true);expect(isGrammaticalFragment('de','Mme de Valmont','PER')).toBe(false);expect(isGrammaticalFragment('le','M. Le','PER')).toBe(false);});
 
 test('export : un terme sélectionné reste masqué même devant un mot courant',()=>{expect(masker(['la'])('Nom : la formation')).toBe('Nom : [MASQUÉ] formation');expect(masker(['la'])('la;formation')).toBe('[MASQUÉ];formation');});
+
+import {reviewContexts,selectedForFile} from '../src/lib/dossier/reviewContexts.ts';
+test('correction manuelle locale : aucun effet sur les autres fichiers',()=>{expect(reviewContexts(['la formation','Mme La Fontaine'],'la')).toEqual(['Page/bloc 1 : la formation','Page/bloc 2 : Mme La Fontaine']);expect(selectedForFile(['la','Fictor'],['la'])).toEqual(['Fictor']);expect(selectedForFile(['la','Fictor'],[])).toEqual(['la','Fictor']);});
