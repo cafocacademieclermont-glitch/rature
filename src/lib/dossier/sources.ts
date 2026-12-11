@@ -100,7 +100,7 @@ export async function readSource(file: File): Promise<Source> {
         try{const st=page.toStructuredText('preserve-whitespace');try{expected.push(st.asText());}finally{st.destroy();}}finally{page.destroy();}
       }
       // Rebuild using page grafts to avoid carrying document-level metadata or attachments.
-      if(pages.some(p=>directoryHeading.test(p))&&directoryExportTooEmpty(pages.join('\n'),expected.join('\n')))throw new Error('Organigramme devenu illisible : revoir les informations sélectionnées');
+      if((directoryHeading.test(path)||pages.some(p=>directoryHeading.test(p)))&&directoryExportTooEmpty(pages.join('\n'),expected.join('\n')))throw new Error('Organigramme devenu illisible : revoir les informations sélectionnées');
       const clean=new PDFDocument();
       try{
         const map=clean.newGraftMap();
