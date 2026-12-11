@@ -229,3 +229,6 @@ test('catégories : priorité aux preuves syntaxiques sans supprimer les termes'
  expect(reconcileCategories('An',['PER'])).toEqual(['PER']);
  expect(reconcileCategories('12',['ID'])).toEqual(['ID']);
 });
+
+import {pdfTextStatus} from '../src/lib/dossier/pdfTextStatus.ts';
+test('PDF : détecter les pages mixtes pauvres en texte',()=>{expect(pdfTextStatus('Date de mise à jour',450)).toBe('partial');expect(pdfTextStatus('',1)).toBe('empty');expect(pdfTextStatus('Un document textuel suffisamment long pour être analysé sans difficulté.',0)).toBe('text');});

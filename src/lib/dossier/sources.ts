@@ -1,3 +1,4 @@
+import { pdfTextStatus } from './pdfTextStatus.ts';
 import { occurrenceSpans } from './occurrences.ts';
 import { csvRows, tableDetections } from './tableContext.ts';
 import { decodeCsv } from './csv.ts';
@@ -38,7 +39,7 @@ export async function readSource(file: File): Promise<Source> {
   try {
     for(let i=0;i<pdf.countPages();i++){
       const p=pdf.loadPage(i);
-      try {const st=p.toStructuredText('preserve-whitespace');try{const t=st.asText();if(t.trim().length<15)throw new Error('Page sans texte exploitable : OCR nécessaire');pages.push(t);const lines:PositionedLine[]=[];let line='',x=Infinity,y=Infinity,right=-Infinity;st.walk({beginLine(){line='';x=Infinity;y=Infinity;right=-Infinity;},onChar(c,origin,_font,_size,quad){line+=c;x=Math.min(x,quad[0],quad[4]);y=Math.min(y,origin[1]);right=Math.max(right,quad[2],quad[6]);},endLine(){if(line.trim())lines.push({text:line,x,y,right});}});positioned.push(lines);}finally{st.destroy();}}finally{p.destroy();}
+      try {const st=p.toStructuredText('preserve-whitespace');try{const t=st.asText();let images=0;const device=new Device({fillImage(){images++;},fillImageMask(){images++;},clipImageMask(){images++;}});try{p.run(device,Matrix.identity);device.close();}finally{device.destroy();}const status=pdfTextStatus(t,images);if(status==='partial')throw new Error('Texte partiellement exploitable — OCR nécessaire');if(status==='empty')throw new Error('Page sans texte exploitable : OCR nécessaire');pages.push(t);const lines:PositionedLine[]=[];let line='',x=Infinity,y=Infinity,right=-Infinity;st.walk({beginLine(){line='';x=Infinity;y=Infinity;right=-Infinity;},onChar(c,origin,_font,_size,quad){line+=c;x=Math.min(x,quad[0],quad[4]);y=Math.min(y,origin[1]);right=Math.max(right,quad[2],quad[6]);},endLine(){if(line.trim())lines.push({text:line,x,y,right});}});positioned.push(lines);}finally{st.destroy();}}finally{p.destroy();}
     }
   }finally{pdf.destroy();}
   return {path,text:pages,local:[...rosterDetections(positioned),...directoryDetections(positioned)],professional:professionalLines(positioned),export:async terms=>{
