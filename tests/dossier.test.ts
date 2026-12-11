@@ -231,3 +231,6 @@ test('catégories : priorité aux preuves syntaxiques sans supprimer les termes'
 });
 
  test('articles grammaticaux : préserver les identités ambiguës',()=>{expect(isGrammaticalFragment('de','un projet de formation','PER')).toBe(true);expect(isGrammaticalFragment('la','pour la formation','PER')).toBe(true);expect(isGrammaticalFragment('de','Mme de Valmont','PER')).toBe(false);expect(isGrammaticalFragment('le','M. Le','PER')).toBe(false);});
+
+import {contextualSpans} from '../src/lib/dossier/occurrences.ts';
+test('masquage contextuel : phrase ordinaire et identité sur la même ligne',()=>{const line='pour la formation, Mme La Fontaine';expect(applySpans(line,contextualSpans(line,['la','La Fontaine']))).toBe('pour la formation, Mme [MASQUÉ]');expect(masker(['la'])('Nom : la')).toBe('Nom : [MASQUÉ]');expect(masker(['la'])('la;formation')).toBe('[MASQUÉ];formation');});

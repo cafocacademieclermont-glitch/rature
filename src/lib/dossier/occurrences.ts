@@ -9,3 +9,15 @@ export function applySpans(line:string,spans:MaskSpan[]):string{
  for(const span of [...spans].sort((a,b)=>b.start-a.start))result=result.slice(0,span.start)+'[MASQUÉ]'+result.slice(span.start+span.length);
  return result;
 }
+
+ // Conservative phrase evidence: never exempt a whole identity or a standalone cell.
+export function contextualSpans(line:string,terms:string[]|RegExp|null):MaskSpan[]{
+ return occurrenceSpans(line,terms).filter(span=>{
+  const word=line.slice(span.start,span.start+span.length);
+  const before=line.slice(0,span.start),after=line.slice(span.start+span.length);
+  if(/(?:\bM(?:me|lle)?\.?|\bnom|\bprénom|\bidentité)\s*:?\s*$/iu.test(before))return true;
+  if(/[\t;|]/u.test(line))return true;
+  if(/^(?:la|le|les|de|du|des)$/u.test(word)&&/^\s+(?:formation|formations|document|documents|service|services|compétences|projet|projets|travail|remboursement|conditions|procédure|procédures)\b/u.test(after))return false;
+  return true;
+ });
+}

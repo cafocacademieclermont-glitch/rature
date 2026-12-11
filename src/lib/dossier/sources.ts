@@ -1,4 +1,4 @@
-import { occurrenceSpans } from './occurrences.ts';
+import { contextualSpans, applySpans } from './occurrences.ts';
 import { csvRows, tableDetections } from './tableContext.ts';
 import { decodeCsv } from './csv.ts';
 import { safePath, writeZip, type ZipEntry } from './zip.ts';
@@ -17,7 +17,7 @@ function mandatoryMask(text:string){for(const url of socialUrls(text))text=text.
 export type Source = { path: string; text: string[]; local?: LocalDetection[]; nerText?:string[]; professional?: string[]; export: (terms: string[]) => Promise<Uint8Array> };
 export function masker(terms: string[]) {
   const regex=termPattern(terms);
-  return (s:string)=>{const safe=mandatoryMask(s);return regex?safe.replace(regex,'[MASQUÉ]'):safe;};
+  return (s:string)=>{const safe=mandatoryMask(s);return regex?applySpans(safe,contextualSpans(safe,regex)):safe;};
 }
 export async function readSource(file: File): Promise<Source> {
   const path=safePath(file.webkitRelativePath||file.name);
@@ -56,7 +56,7 @@ export async function readSource(file: File): Promise<Source> {
               beginLine(){line='';quads=[];},
               onChar(c,_origin,_font,_size,quad){line+=c;for(let j=0;j<c.length;j++)quads.push(quad);},
               endLine(){
-                const spans=occurrenceSpans(line,pattern);
+                const spans=contextualSpans(line,pattern);
                 for(const url of socialUrls(line)){
                   let pos=line.indexOf(url);
                   while(pos>=0){spans.push({start:pos,length:url.length});pos=line.indexOf(url,pos+url.length);}
