@@ -229,3 +229,5 @@ test('catégories : priorité aux preuves syntaxiques sans supprimer les termes'
  expect(reconcileCategories('An',['PER'])).toEqual(['PER']);
  expect(reconcileCategories('12',['ID'])).toEqual(['ID']);
 });
+
+ test('articles grammaticaux : préserver les identités ambiguës',()=>{expect(isGrammaticalFragment('de','un projet de formation','PER')).toBe(true);expect(isGrammaticalFragment('la','pour la formation','PER')).toBe(true);expect(isGrammaticalFragment('de','Mme de Valmont','PER')).toBe(false);expect(isGrammaticalFragment('le','M. Le','PER')).toBe(false);});
