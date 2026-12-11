@@ -16,7 +16,6 @@ export function MixedDossier() {
   const [files,setFiles]=useState<File[]>([]);
   const [unreadable,setUnreadable]=useState<Map<File,string>>(new Map());
   const [readable,setReadable]=useState<Set<File>>(new Set());
-  const [folderImport,setFolderImport]=useState(false);
   const [sources,setSources]=useState<Source[]>([]);
   const [terms,setTerms]=useState<string[]>([]);
   const [profile,setProfile]=useState<Profile>('reinforced');
@@ -39,7 +38,7 @@ export function MixedDossier() {
     const accepted=all.filter(f=>/\.(pdf|docx|xlsx|csv)$/i.test(f.name));
     if(!all.length)return;
     resetAnalysis();
-    if(folder){setFolderImport(true);setUnreadable(new Map());setReadable(new Set());}
+    if(folder){setUnreadable(new Map());setReadable(new Set());}
     setFiles(old=>folder?accepted:[...old,...accepted]);
     setError(all.length!==accepted.length?'Des formats non pris en charge ont été exclus. Ils ne seront pas exportés.':'');
     e.target.value='';
@@ -113,7 +112,7 @@ export function MixedDossier() {
   }
   async function download(index?:number){
     const direct=index!==undefined;
-    if(busy||!review||!sources.length||(direct&&(!sources[index]||(folderImport&&sources.length!==1))))return;
+    if(busy||!review||!sources.length||(direct&&!sources[index]))return;
     setBusy(true);setError('');setStatus(direct?'Création du fichier local':'Création du ZIP local');
     try{
       const selected=terms.filter(t=>!excluded.includes(t));
@@ -143,10 +142,10 @@ export function MixedDossier() {
     </div>
     <div className="flex items-center justify-between gap-2">
       <span>{files.length} fichier(s) sélectionné(s)</span>
-      <button type="button" className="underline" disabled={busy||!files.length} onClick={()=>{setFiles([]);setFolderImport(false);setUnreadable(new Map());setReadable(new Set());resetAnalysis();}}>Vider la sélection</button>
+      <button type="button" className="underline" disabled={busy||!files.length} onClick={()=>{setFiles([]);setUnreadable(new Map());setReadable(new Set());resetAnalysis();}}>Vider la sélection</button>
     </div>
-    <ul aria-label="Fichiers sélectionnés" className="max-h-48 overflow-auto text-sm">{files.map((f,i)=><li key={i} className="flex items-center justify-between gap-2 py-1"><span className="break-all">{f.webkitRelativePath||f.name}{unreadable.has(f)?<strong role="alert" className="block text-red-600">{unreadable.get(f)} — À RETIRER</strong>:readable.has(f)?<span className="block text-green-700">Lisible</span>:null}</span><button type="button" className="underline shrink-0" aria-label={`Retirer ${f.webkitRelativePath||f.name}`} disabled={busy} onClick={()=>{setFiles(old=>old.filter((_,index)=>index!==i));setUnreadable(old=>{const next=new Map(old);next.delete(f);return next;});setReadable(old=>{const next=new Set(old);next.delete(f);return next;});resetAnalysis();}}>Retirer</button></li>)}</ul>
-    {unreadable.size>0&&<button type="button" className="border border-red-600 text-red-600 rounded p-2" disabled={busy} onClick={()=>{setFiles(old=>old.filter(f=>!unreadable.has(f)));setUnreadable(new Map());resetAnalysis();}}>Retirer tous les fichiers illisibles ({unreadable.size})</button>}
+    <ul aria-label="Fichiers sélectionnés" className="max-h-48 overflow-auto text-sm">{files.map((f,i)=><li key={i} className="flex items-center justify-between gap-2 py-1"><span className="break-all">{f.webkitRelativePath||f.name}{unreadable.has(f)?<strong role="alert" className="block text-red-600">{unreadable.get(f)} — À RETIRER</strong>:readable.has(f)?<span className="block text-green-700">Lisible</span>:null}</span><button type="button" className="shrink-0 rounded border border-red-600 px-3 py-2 font-medium text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-50" aria-label={`Retirer ${f.webkitRelativePath||f.name}`} disabled={busy} onClick={()=>{setFiles(old=>old.filter((_,index)=>index!==i));setUnreadable(old=>{const next=new Map(old);next.delete(f);return next;});setReadable(old=>{const next=new Set(old);next.delete(f);return next;});resetAnalysis();}}>Retirer</button></li>)}</ul>
+    {unreadable.size>0&&<button type="button" className="rounded border border-red-700 bg-red-700 px-3 py-2 font-medium text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-50" disabled={busy} onClick={()=>{setFiles(old=>old.filter(f=>!unreadable.has(f)));setUnreadable(new Map());resetAnalysis();}}>Retirer tous les fichiers illisibles ({unreadable.size})</button>}
     <button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!files.length||unreadable.size>0} onClick={()=>void analyse()}>Analyser les {files.length} fichiers</button>
     {status&&<p role="status">{status}</p>}{error&&<p role="alert" className="text-red-600">{error}</p>}
     {sources.length>0&&<div className="flex flex-col gap-3">
@@ -166,7 +165,7 @@ export function MixedDossier() {
       <details><summary>Consulter les textes extraits avant export</summary>{sources.map((s,i)=><details key={`${s.path}-${i}`}><summary>{s.path}</summary><pre className="whitespace-pre-wrap max-h-64 overflow-auto">{s.text.join('\n')}</pre></details>)}</details>
       <label><input type="checkbox" disabled={busy} checked={keep} onChange={e=>{setKeep(e.target.checked);setReview(false);}}/> Conserver les noms de répertoires d’origine sauf termes sélectionnés (vérifier les autres noms identifiants)</label>
       <label><input type="checkbox" disabled={busy} checked={review} onChange={e=>setReview(e.target.checked)}/> J’ai vérifié les textes et les informations à masquer.</label>
-      {(!folderImport||sources.length===1)&&<div className="flex flex-col gap-2"><h4 className="font-semibold">Téléchargements individuels</h4>{sources.map((s,i)=><div key={i} className="flex flex-wrap items-center justify-between gap-2"><span className="break-all text-sm">{s.path}</span><button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!review} onClick={()=>void download(i)}>Télécharger le fichier{sources.length>1?` ${i+1}`:''} anonymisé (.{s.path.split('.').pop()?.toLowerCase()})</button></div>)}</div>}
+      {<div className="flex flex-col gap-2"><h4 className="font-semibold">Téléchargements individuels</h4><p className="text-sm">Vérifiez quelques fichiers anonymisés avant d’exporter le ZIP complet.</p>{sources.map((s,i)=><div key={i} className="flex flex-wrap items-center justify-between gap-2"><span className="break-all text-sm">{s.path}</span><button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!review} onClick={()=>void download(i)}>Télécharger le fichier{sources.length>1?` ${i+1}`:''} anonymisé (.{s.path.split('.').pop()?.toLowerCase()})</button></div>)}</div>}
       <button type="button" className="rounded bg-teal-700 text-white p-3 disabled:opacity-50" disabled={busy||!review} onClick={()=>void download()}>Exporter le ZIP</button>
     </div>}
   </section>;
