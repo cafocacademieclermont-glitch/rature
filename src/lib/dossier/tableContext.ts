@@ -3,9 +3,9 @@ export function headerType(s:string):string|undefined{
  const t=s.trim().normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
  if(/^(?:nom(?: de famille| d'usage| de naissance)?|surname|last name)$/.test(t))return 'NOM_PERSONNE';
  if(/^(?:prenom(?:s)?|first name)$/.test(t))return 'PRENOM_PERSONNE';
- if(/^(?:nom et prenom|prenom et nom|identite|full name)$/.test(t))return 'PER';
- if(/^(?:email|e-mail|courriel|adresse mail)$/.test(t))return 'EMAIL';
- if(/^(?:telephone|tel\.?|mobile|portable)$/.test(t))return 'PHONE';
+ if(/^(?:nom et prenom|prenom et nom|identite|nom a afficher|nom complet|display name|full name)$/.test(t))return 'PER';
+ if(/^(?:email|e-mail|courriel|adresse mail|adresse e-mail(?: principale| secondaire)?)$/.test(t))return 'EMAIL';
+ if(/^(?:telephone|tel\.?(?: professionnel| personnel)?|mobile|portable)$/.test(t))return 'PHONE';
  if(/^(?:matricule|identifiant(?: utilisateur)?|numero de dossier)$/.test(t))return 'REFERENCE';
  if(/^(?:adresse(?: postale)?|domicile)$/.test(t))return 'ADDRESS';
  return undefined;
