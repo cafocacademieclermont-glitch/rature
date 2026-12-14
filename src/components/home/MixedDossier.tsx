@@ -87,7 +87,7 @@ export function MixedDossier() {
         const structuralCache=new Map<string,boolean>();
         const isDirectory=documentKind(s.text)==='directory';
         const professionalCache=new Map<string,boolean>();
-        const chunks=analysisBlocks(s.nerText?s.nerText.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)):splitLines);
+        const chunks=analysisBlocks(/\.pdf$/iu.test(s.path)?s.text.map(t=>t.replace(/\n+/gu,' ')):s.nerText?s.nerText.flatMap(t=>t.split(/\r?\n|\t| {2,}/u)):splitLines);
         for(const [chunkIndex,lines] of chunks.entries()){
           setStatus(`Analyse ${i+1}/${prepared.length} — ${s.path} — bloc ${chunkIndex+1}/${chunks.length}${progressEstimate(chunkIndex,chunks.length,Date.now()-started)}`);
           await new Promise<void>(resolve=>setTimeout(resolve,0));
