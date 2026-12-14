@@ -230,5 +230,20 @@ test('catégories : priorité aux preuves syntaxiques sans supprimer les termes'
  expect(reconcileCategories('12',['ID'])).toEqual(['ID']);
 });
 
+ test('articles grammaticaux : préserver les identités ambiguës',()=>{expect(isGrammaticalFragment('de','un projet de formation','PER')).toBe(true);expect(isGrammaticalFragment('la','pour la formation','PER')).toBe(true);expect(isGrammaticalFragment('de','Mme de Valmont','PER')).toBe(false);expect(isGrammaticalFragment('le','M. Le','PER')).toBe(false);});
+
+test('export : un terme sélectionné reste masqué même devant un mot courant',()=>{expect(masker(['la'])('Nom : la formation')).toBe('Nom : [MASQUÉ] formation');expect(masker(['la'])('la;formation')).toBe('[MASQUÉ];formation');});
+
+import {reviewContexts,selectedForFile} from '../src/lib/dossier/reviewContexts.ts';
+test('correction manuelle locale : aucun effet sur les autres fichiers',()=>{expect(reviewContexts(['la formation','Mme La Fontaine'],'la')).toEqual(['Page/bloc 1 : la formation','Page/bloc 2 : Mme La Fontaine']);expect(selectedForFile(['la','Fictor'],['la'])).toEqual(['Fictor']);expect(selectedForFile(['la','Fictor'],[])).toEqual(['la','Fictor']);});
+
+test('civilités : identités complètes et particules',()=>{expect(localDetections(['Mme FICTOR Alix – Mathématiques','M. de Valmont','Mme La Fontaine / M. Le'])).toEqual(expect.arrayContaining([{text:'FICTOR Alix',type:'PER'},{text:'de Valmont',type:'PER'},{text:'La Fontaine',type:'PER'},{text:'Le',type:'PER'}]));});
+
+import {tableDetections as contactDetections} from '../src/lib/dossier/tableContext.ts';
+test('contact export display names and email headers',()=>{expect(contactDetections([['Nom à afficher','Adresse e-mail secondaire'],['Camille Exemple','camille@example.invalid']])).toEqual([{text:'Camille Exemple',type:'PER'},{text:'camille@example.invalid',type:'EMAIL'}]);});
+
+import {universalDetections as extraIdentityRules} from '../src/lib/dossier/universal.ts';
+test('explicit ticket holder label',()=>{expect(extraIdentityRules(['Nom du titulaire : Camille Exemple'])).toContainEqual({text:'Camille Exemple',type:'PER'});});
+
 import {pdfTextStatus} from '../src/lib/dossier/pdfTextStatus.ts';
 test('PDF : détecter les pages mixtes pauvres en texte',()=>{expect(pdfTextStatus('Date de mise à jour',450)).toBe('partial');expect(pdfTextStatus('',1)).toBe('empty');expect(pdfTextStatus('Un document textuel suffisamment long pour être analysé sans difficulté.',0)).toBe('text');});
