@@ -51,7 +51,6 @@ export async function readSource(file: File): Promise<Source> {
   }finally{pdf.destroy();}
   return {path,text:pages,local:[...rosterDetections(positioned),...directoryDetections(positioned)],professional:professionalLines(positioned),export:async terms=>{
     const ocrRetained=new Map<number,string>();
-    const ocrRetained=new Map<number,string>();
     const reconstructed=await (async()=>{
     if(requiresOcr||ocrPages.size){
       
@@ -65,7 +64,6 @@ export async function readSource(file: File): Promise<Source> {
         const after=await recognizePage(png);
         const mask=masker(all);
         if(mask(after.text)!==after.text||mask(after.lines.flat().map(w=>w.text).join(' '))!==after.lines.flat().map(w=>w.text).join(' '))throw new Error('Donnée OCR résiduelle');
-        ocrRetained.set(i,after.text);
         ocrRetained.set(i,after.text);
         reconstructed.set(i,await rasterPdf([{png,width:d.width,height:d.height}]));
       }
