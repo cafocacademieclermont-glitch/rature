@@ -241,3 +241,6 @@ test('civilités : identités complètes et particules',()=>{expect(localDetecti
 
 import {tableDetections as contactDetections} from '../src/lib/dossier/tableContext.ts';
 test('contact export display names and email headers',()=>{expect(contactDetections([['Nom à afficher','Adresse e-mail secondaire'],['Camille Exemple','camille@example.invalid']])).toEqual([{text:'Camille Exemple',type:'PER'},{text:'camille@example.invalid',type:'EMAIL'}]);});
+
+import {universalDetections as extraIdentityRules} from '../src/lib/dossier/universal.ts';
+test('explicit ticket holder label',()=>{expect(extraIdentityRules(['Nom du titulaire : Camille Exemple'])).toContainEqual({text:'Camille Exemple',type:'PER'});});
