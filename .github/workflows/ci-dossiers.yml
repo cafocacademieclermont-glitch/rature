@@ -64,7 +64,7 @@ jobs:
           curl -fsS http://127.0.0.1:4174/rature/ >/dev/null
           RATURE_DEMO=1 node tests/ner-browser.mjs
       - name: Préparer la démonstration validée
-        if: ${{ false }} # Publication suspendue jusqu'à validation
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/rature-dossiers' && vars.RATURE_PAGES_ENABLED == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: build/demo
