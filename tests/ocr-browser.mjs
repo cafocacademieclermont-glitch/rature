@@ -7,7 +7,7 @@ try{
   const {rasterPdf}=await import('/src/lib/dossier/ocrPdf.ts');
   const {readSource}=await import('/src/lib/dossier/sources.ts');
   const {recognizePage}=await import('/src/lib/dossier/ocr.ts');
-  const {PDFDocument,Matrix,ColorSpace}=await import('/node_modules/.vite/deps/mupdf.js').catch(()=>import('/src/lib/dossier/ocrPdf.ts').then(()=>{throw Error('MuPDF import unavailable')}));
+  const {PDFDocument,Matrix,ColorSpace}=await import('/tests/ocr-mupdf-browser.ts');
   const canvas=document.createElement('canvas');canvas.width=1600;canvas.height=600;
   const ctx=canvas.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1600,600);ctx.fillStyle='black';ctx.font='64px sans-serif';
   ctx.fillText('Madame Alice Exemple',80,120);ctx.fillText('Responsable de la formation',80,240);ctx.fillText('Document de test synthetique',80,360);
