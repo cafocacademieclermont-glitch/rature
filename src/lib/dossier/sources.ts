@@ -1,3 +1,7 @@
+import {reconstructOcr} from './ocrReconstruct.ts';
+import {rasterPdf} from './ocrPdf.ts';
+import {recognizePage,type OcrPage} from './ocr.ts';
+import { pdfTextStatus } from './pdfTextStatus.ts';
 import {selectedForFile} from './reviewContexts.ts';
 import { occurrenceSpans } from './occurrences.ts';
 import { csvRows, tableDetections } from './tableContext.ts';
@@ -36,16 +40,41 @@ export async function readSource(file: File): Promise<Source> {
   const pdf=PDFDocument.openDocument(new Uint8Array(await file.arrayBuffer()),'application/pdf') as import('mupdf').PDFDocument;
   const pages:string[]=[];
   const positioned:PositionedLine[][]=[];
+  let requiresOcr=false;
+  const ocrPages=new Map<number,OcrPage>();
+  const dimensions=new Map<number,{width:number;height:number;pixelWidth:number;pixelHeight:number}>();
   try {
     for(let i=0;i<pdf.countPages();i++){
       const p=pdf.loadPage(i);
-      try {const st=p.toStructuredText('preserve-whitespace');try{const t=st.asText();if(t.trim().length<15)throw new Error('Page sans texte exploitable : OCR nécessaire');pages.push(t);const lines:PositionedLine[]=[];let line='',x=Infinity,y=Infinity,right=-Infinity;st.walk({beginLine(){line='';x=Infinity;y=Infinity;right=-Infinity;},onChar(c,origin,_font,_size,quad){line+=c;x=Math.min(x,quad[0],quad[4]);y=Math.min(y,origin[1]);right=Math.max(right,quad[2],quad[6]);},endLine(){if(line.trim())lines.push({text:line,x,y,right});}});positioned.push(lines);}finally{st.destroy();}}finally{p.destroy();}
+      try {const st=p.toStructuredText('preserve-whitespace');try{const t=st.asText();let images=0;const device=new Device({fillImage(){images++;},fillImageMask(){images++;},clipImageMask(){images++;}});try{p.run(device,Matrix.identity);device.close();}finally{device.destroy();}const status=pdfTextStatus(t,images);if(status!=='text'){requiresOcr=true;const pix=p.toPixmap(Matrix.scale(2.5,2.5), (await import('mupdf')).ColorSpace.DeviceRGB,false);try{const recognized=await recognizePage(pix.asPNG());ocrPages.set(i,recognized);const bounds=p.getBounds();dimensions.set(i,{width:bounds[2]-bounds[0],height:bounds[3]-bounds[1],pixelWidth:pix.getWidth(),pixelHeight:pix.getHeight()});pages.push(t+'\n'+recognized.text);}finally{pix.destroy();}}else pages.push(t);const lines:PositionedLine[]=[];let line='',x=Infinity,y=Infinity,right=-Infinity;st.walk({beginLine(){line='';x=Infinity;y=Infinity;right=-Infinity;},onChar(c,origin,_font,_size,quad){line+=c;x=Math.min(x,quad[0],quad[4]);y=Math.min(y,origin[1]);right=Math.max(right,quad[2],quad[6]);},endLine(){if(line.trim())lines.push({text:line,x,y,right});}});positioned.push(lines);}finally{st.destroy();}}finally{p.destroy();}
     }
   }finally{pdf.destroy();}
   return {path,text:pages,local:[...rosterDetections(positioned),...directoryDetections(positioned)],professional:professionalLines(positioned),export:async terms=>{
+    const ocrRetained=new Map<number,string>();
+    const reconstructed=await (async()=>{
+    if(requiresOcr||ocrPages.size){
+      
+      const reconstructed=new Map<number,Uint8Array>();
+      for(let i=0;i<pages.length;i++){
+        const recognized=ocrPages.get(i),d=dimensions.get(i);
+        if(!recognized)continue;
+        if(!d)throw new Error('Page OCR manquante');
+        const all=[...terms,...socialUrls(pages[i])];
+        const png=await reconstructOcr(recognized,d.pixelWidth,d.pixelHeight,all);
+        const after=await recognizePage(png);
+        const mask=masker(all);
+        if(mask(after.text)!==after.text||mask(after.lines.flat().map(w=>w.text).join(' '))!==after.lines.flat().map(w=>w.text).join(' '))throw new Error('Donnée OCR résiduelle');
+        ocrRetained.set(i,after.text);
+        reconstructed.set(i,await rasterPdf([{png,width:d.width,height:d.height}]));
+      }
+      return reconstructed;
+    }
+    return new Map<number,Uint8Array>();
+    })();
     const output=PDFDocument.openDocument(new Uint8Array(await file.arrayBuffer()),'application/pdf') as import('mupdf').PDFDocument;
     try {
       for(let i=0;i<output.countPages();i++){
+        if(reconstructed.has(i))continue;
         const page=output.loadPage(i);
         try{
           const st=page.toStructuredText('preserve-whitespace');
@@ -78,6 +107,7 @@ export async function readSource(file: File): Promise<Source> {
       // Fail closed if any selected term is still extractable after caviardage.
       const mask=masker(terms);
       for(let i=0;i<output.countPages();i++){
+        if(reconstructed.has(i))continue;
         const page=output.loadPage(i);
         try{
           // Remove clickable annotations even when the visible label is harmless.
@@ -97,15 +127,16 @@ export async function readSource(file: File): Promise<Source> {
       }
       const expected:string[]=[];
       for(let i=0;i<output.countPages();i++){
+        if(reconstructed.has(i)){expected.push('');continue;}
         const page=output.loadPage(i);
         try{const st=page.toStructuredText('preserve-whitespace');try{expected.push(st.asText());}finally{st.destroy();}}finally{page.destroy();}
       }
       // Rebuild using page grafts to avoid carrying document-level metadata or attachments.
-      if((directoryHeading.test(path)||pages.some(p=>directoryHeading.test(p)))&&directoryExportTooEmpty(pages.join('\n'),expected.join('\n')))throw new Error('Organigramme devenu illisible : revoir les informations sélectionnées');
+      if((directoryHeading.test(path)||pages.some(p=>directoryHeading.test(p)))&&directoryExportTooEmpty(pages.join('\n'),expected.map((t,i)=>ocrRetained.get(i)??t).join('\n')))throw new Error('Organigramme devenu illisible : revoir les informations sélectionnées');
       const clean=new PDFDocument();
       try{
         const map=clean.newGraftMap();
-        try{for(let i=0;i<output.countPages();i++)map.graftPage(-1,output,i);}finally{map.destroy();}
+        try{for(let i=0;i<output.countPages();i++){const bytes=reconstructed.get(i);if(bytes){const raster=PDFDocument.openDocument(bytes,'application/pdf') as import('mupdf').PDFDocument;try{clean.graftPage(-1,raster,0);}finally{raster.destroy();}}else map.graftPage(-1,output,i);}}finally{map.destroy();}
         const saved=clean.saveToBuffer({garbage:4,compress:true,clean:false,ascii:false});
         try{
           const bytes=new Uint8Array(saved.asUint8Array());
