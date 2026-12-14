@@ -49,6 +49,7 @@ export async function readSource(file: File): Promise<Source> {
     }
   }finally{pdf.destroy();}
   return {path,text:pages,local:[...rosterDetections(positioned),...directoryDetections(positioned)],professional:professionalLines(positioned),export:async terms=>{
+    const ocrRetained=new Map<number,string>();
     const reconstructed=await (async()=>{
     if(requiresOcr||ocrPages.size){
       
@@ -62,6 +63,7 @@ export async function readSource(file: File): Promise<Source> {
         const after=await recognizePage(png);
         const mask=masker(all);
         if(mask(after.text)!==after.text||mask(after.lines.flat().map(w=>w.text).join(' '))!==after.lines.flat().map(w=>w.text).join(' '))throw new Error('Donnée OCR résiduelle');
+        ocrRetained.set(i,after.text);
         reconstructed.set(i,await rasterPdf([{png,width:d.width,height:d.height}]));
       }
       return reconstructed;
@@ -129,7 +131,7 @@ export async function readSource(file: File): Promise<Source> {
         try{const st=page.toStructuredText('preserve-whitespace');try{expected.push(st.asText());}finally{st.destroy();}}finally{page.destroy();}
       }
       // Rebuild using page grafts to avoid carrying document-level metadata or attachments.
-      if(!reconstructed.size&&(directoryHeading.test(path)||pages.some(p=>directoryHeading.test(p)))&&directoryExportTooEmpty(pages.join('\n'),expected.join('\n')))throw new Error('Organigramme devenu illisible : revoir les informations sélectionnées');
+      if((directoryHeading.test(path)||pages.some(p=>directoryHeading.test(p)))&&directoryExportTooEmpty(pages.join('\n'),expected.map((t,i)=>ocrRetained.get(i)??t).join('\n')))throw new Error('Organigramme devenu illisible : revoir les informations sélectionnées');
       const clean=new PDFDocument();
       try{
         const map=clean.newGraftMap();
