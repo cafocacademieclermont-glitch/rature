@@ -28,6 +28,9 @@ export function localDetections(pages:string[]):LocalDetection[]{
         }
         if(/^(?:COMMUNE|COMMUNAUTÉ|COMMUNAUTE|DÉPARTEMENT|DEPARTEMENT|MAIRIE|SYNDICAT|MÉTROPOLE|METROPOLE)\s+(?:DE|DU|DES|D['’]|D['’]AGGLOMÉRATION)\b/iu.test(line))add(line,'NOM_SOCIETE');
       }
+      for(const m of line.matchAll(/(?:^|[\s/])(?:M\.|Mme|Mlle|Monsieur|Madame)\s+((?:(?:de|du|des)\s+)?\p{Lu}[\p{L}\p{M}'’‑-]*(?:[ \t]+(?:(?:de|du|des)\s+)?\p{Lu}[\p{L}\p{M}'’‑-]*){0,3})(?=\s*(?:[-–—/,:;()]|$))/gu)){
+        add(m[1],'PER');
+      }
       for(const m of line.matchAll(/\b(?:chevalier|docteur|professeur|monsieur|madame)\s+((?:de\s+|du\s+|des\s+)?\p{Lu}[\p{Ll}\p{M}]+(?:[-‐‑'’]\p{Lu}[\p{Ll}\p{M}]+)*)/giu)){
         // The title is context; only the following proper name is selected.
         if(/^(?:(?:de|du|des)\s+)?\p{Lu}/u.test(m[1]))add(m[1],'NOM_PERSONNE');

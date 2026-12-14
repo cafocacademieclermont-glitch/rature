@@ -9,3 +9,4 @@ export function applySpans(line:string,spans:MaskSpan[]):string{
  for(const span of [...spans].sort((a,b)=>b.start-a.start))result=result.slice(0,span.start)+'[MASQUÉ]'+result.slice(span.start+span.length);
  return result;
 }
+
