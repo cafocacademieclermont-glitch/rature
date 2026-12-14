@@ -1,3 +1,5 @@
+import {reconstructOcr} from './ocrReconstruct.ts';
+import {rasterPdf} from './ocrPdf.ts';
 import {recognizePage,type OcrPage} from './ocr.ts';
 import { pdfTextStatus } from './pdfTextStatus.ts';
 import { occurrenceSpans } from './occurrences.ts';
@@ -39,14 +41,29 @@ export async function readSource(file: File): Promise<Source> {
   const positioned:PositionedLine[][]=[];
   let requiresOcr=false;
   const ocrPages=new Map<number,OcrPage>();
+  const dimensions=new Map<number,{width:number;height:number;pixelWidth:number;pixelHeight:number}>();
   try {
     for(let i=0;i<pdf.countPages();i++){
       const p=pdf.loadPage(i);
-      try {const st=p.toStructuredText('preserve-whitespace');try{const t=st.asText();let images=0;const device=new Device({fillImage(){images++;},fillImageMask(){images++;},clipImageMask(){images++;}});try{p.run(device,Matrix.identity);device.close();}finally{device.destroy();}const status=pdfTextStatus(t,images);if(status!=='text'){requiresOcr=true;const pix=p.toPixmap(Matrix.scale(2.5,2.5), (await import('mupdf')).ColorSpace.DeviceRGB,false);try{const recognized=await recognizePage(pix.asPNG());ocrPages.set(i,recognized);pages.push(t+'\n'+recognized.text);}finally{pix.destroy();}}else pages.push(t);const lines:PositionedLine[]=[];let line='',x=Infinity,y=Infinity,right=-Infinity;st.walk({beginLine(){line='';x=Infinity;y=Infinity;right=-Infinity;},onChar(c,origin,_font,_size,quad){line+=c;x=Math.min(x,quad[0],quad[4]);y=Math.min(y,origin[1]);right=Math.max(right,quad[2],quad[6]);},endLine(){if(line.trim())lines.push({text:line,x,y,right});}});positioned.push(lines);}finally{st.destroy();}}finally{p.destroy();}
+      try {const st=p.toStructuredText('preserve-whitespace');try{const t=st.asText();let images=0;const device=new Device({fillImage(){images++;},fillImageMask(){images++;},clipImageMask(){images++;}});try{p.run(device,Matrix.identity);device.close();}finally{device.destroy();}const status=pdfTextStatus(t,images);if(status!=='text'){requiresOcr=true;const pix=p.toPixmap(Matrix.scale(2.5,2.5), (await import('mupdf')).ColorSpace.DeviceRGB,false);try{const recognized=await recognizePage(pix.asPNG());ocrPages.set(i,recognized);const bounds=p.getBounds();dimensions.set(i,{width:bounds[2]-bounds[0],height:bounds[3]-bounds[1],pixelWidth:pix.getWidth(),pixelHeight:pix.getHeight()});pages.push(t+'\n'+recognized.text);}finally{pix.destroy();}}else pages.push(t);const lines:PositionedLine[]=[];let line='',x=Infinity,y=Infinity,right=-Infinity;st.walk({beginLine(){line='';x=Infinity;y=Infinity;right=-Infinity;},onChar(c,origin,_font,_size,quad){line+=c;x=Math.min(x,quad[0],quad[4]);y=Math.min(y,origin[1]);right=Math.max(right,quad[2],quad[6]);},endLine(){if(line.trim())lines.push({text:line,x,y,right});}});positioned.push(lines);}finally{st.destroy();}}finally{p.destroy();}
     }
   }finally{pdf.destroy();}
   return {path,text:pages,local:[...rosterDetections(positioned),...directoryDetections(positioned)],professional:professionalLines(positioned),export:async terms=>{
-    if(requiresOcr||ocrPages.size)throw new Error('Export OCR non validé : export bloqué');
+    if(requiresOcr||ocrPages.size){
+      if(ocrPages.size!==pages.length)throw new Error('PDF mixte : export OCR non validé');
+      const reconstructed=[];
+      for(let i=0;i<pages.length;i++){
+        const recognized=ocrPages.get(i),d=dimensions.get(i);
+        if(!recognized||!d)throw new Error('Page OCR manquante');
+        const all=[...terms,...socialUrls(pages[i])];
+        const png=await reconstructOcr(recognized,d.pixelWidth,d.pixelHeight,all);
+        const after=await recognizePage(png);
+        const mask=masker(all);
+        if(mask(after.text)!==after.text||mask(after.lines.flat().map(w=>w.text).join(' '))!==after.lines.flat().map(w=>w.text).join(' '))throw new Error('Donnée OCR résiduelle');
+        reconstructed.push({png,width:d.width,height:d.height});
+      }
+      return rasterPdf(reconstructed);
+    }
     const output=PDFDocument.openDocument(new Uint8Array(await file.arrayBuffer()),'application/pdf') as import('mupdf').PDFDocument;
     try {
       for(let i=0;i<output.countPages();i++){
