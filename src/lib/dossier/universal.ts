@@ -4,7 +4,7 @@ export function universalDetections(pages:string[]):LocalDetection[]{
  const found:LocalDetection[]=[];
  const add=(text:string,type:string)=>{const t=text.trim();if(t.length>1)found.push({text:t,type});};
  const person=/^[\p{L}\p{M}][\p{L}\p{M} '’‑-]{1,100}$/u;
- const label=/^(?:nom(?: et prénom)?|prénom|titulaire(?: du billet)?|participant|bénéficiaire|acheteur|signataire|contact|destinataire|expéditeur|attendee|ticket holder|first name|last name|full name)$/iu;
+ const label=/^(?:nom(?: et prénom)?|prénom|titulaire(?: du billet)?|nom du titulaire|nom du participant|nom du bénéficiaire|participant|bénéficiaire|acheteur|signataire|contact|destinataire|expéditeur|attendee|ticket holder|first name|last name|full name)$/iu;
  for(const page of pages){
   for(const m of page.matchAll(/[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[\p{L}]{2,}/gu))add(m[0],'EMAIL');
   for(const m of page.matchAll(/(?<![A-Z0-9])[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}(?![A-Z0-9])/gu)){
@@ -15,6 +15,7 @@ export function universalDetections(pages:string[]):LocalDetection[]{
   for(const m of page.matchAll(/(?<![\p{L}\p{N}])(?:0?[1-9]|[12]\d|3[01])([/.-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}(?![\p{L}\p{N}])/gu))add(m[0],'DATE');
   for(const m of page.matchAll(/(?<![\p{L}\p{N}])(?:0?[1-9]|[12]\d|3[01])\s+(?:janv|févr|fevr|avr|juil|sept|oct|nov|déc|dec)\.?\s+(?:19|20)\d{2}(?![\p{L}\p{N}])/giu))add(m[0],'DATE');
   for(const m of page.matchAll(/(?<![\d:])(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?![\d:])/gu))add(m[0],'DATE');
+  for(const m of page.matchAll(/^([\p{Lu}][\p{L}\p{M}'’‑-]*(?:[ \t]+[\p{Lu}][\p{L}\p{M}'’‑-]*){0,5})[ \t]+\d{5}[ \t]*$/gmu))add(m[0],'ADDRESS');
   const lines=page.split(/\r?\n/u);
   for(let i=0;i<lines.length;i++){
    const line=lines[i].trim();
